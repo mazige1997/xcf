@@ -1,0 +1,26 @@
+import { XcfCore } from 'io.xcf.rust';
+
+/** 生成推荐流请求 URL（含 api_sign，cursor 参与签名） */
+export function recommendUrl(cursor: string, size: number): string {
+    return XcfCore.recommendUrl(cursor, size);
+}
+
+/** 生成食谱详情请求 URL（不含 cursor，否则 1011） */
+export function detailUrl(recipeId: string): string {
+    return XcfCore.detailUrl(recipeId);
+}
+
+/** 解析推荐流响应，返回归一化 JSON 字符串 */
+export function parseRecommend(rawJson: string): string {
+    return XcfCore.parseRecommend(rawJson);
+}
+
+/** 解析食谱详情响应，返回归一化 JSON 字符串 */
+export function parseDetail(rawJson: string): string {
+    return XcfCore.parseDetail(rawJson);
+}
+
+/** Rust 引擎版本，用于自检 JNI 是否加载成功 */
+export function engineVersion(): string {
+    return XcfCore.engineVersion();
+}

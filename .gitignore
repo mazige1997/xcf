@@ -1,0 +1,8 @@
+node_modules/
+unpackage/
+dist/
+.DS_Store
+*.log
+rust/xcf-core/target/
+src/uni_modules/xcf-rust/utssdk/app-android/libs/*.so
+src/uni_modules/xcf-rust/utssdk/app-android/libs/*.aar

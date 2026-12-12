@@ -1,0 +1,27 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "verbatimModuleSyntax": true,
+    "sourceMap": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "uview-pro": ["./src/uni_modules/uview-pro"],
+      "uview-pro/*": ["./src/uni_modules/uview-pro/*"]
+    },
+    "lib": ["esnext", "dom"],
+    "types": ["@dcloudio/types", "node", "vite/client"],
+    "typeRoots": ["./types", "./src/uni_modules/uview-pro/types", "./node_modules/@types", "./node_modules"],
+    "skipLibCheck": true,
+    "allowJs": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false
+  },
+  "vueCompilerOptions": {
+    "strictTemplates": false,
+    "target": 3
+  },
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "types/**/*.d.ts", "*.d.ts"],
+  "exclude": ["src/uni_modules/**/*.js", "node_modules"]
+}

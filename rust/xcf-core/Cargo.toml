@@ -1,0 +1,15 @@
+[package]
+name = "xcf-core"
+version = "1.0.0"
+edition = "2021"
+description = "下厨房推荐流签名/解析核心（由 xcf_recommend.py 还原），通过 JNI 提供给 Android"
+
+[lib]
+name = "xcf_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+serde_json = "1"
+md-5 = "0.10"
+uuid = { version = "1", features = ["v4"] }

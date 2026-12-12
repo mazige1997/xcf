@@ -1,0 +1,391 @@
+//! 下厨房 v8.8.93 推荐流核心逻辑（Rust 版）
+//!
+//! 由 E:/xcf/xcf_recommend.py 逐条还原：
+//!   - api_sign = MD5(排序后 key+value 拼接 + 盐 + 证书 DER 小写 hex)
+//!   - 推荐流(Volley)参数集【带 cursor】，详情(Retrofit)参数集【不带 cursor】
+//!   - 响应解析：multiplex_cells / recipe.detail
+//!
+//! 通过 JNI 暴露给 UTS 插件 io.xcf.rust.XcfCore。
+
+use jni::objects::{JObject, JString};
+use jni::sys::{jint, jstring};
+use jni::JNIEnv;
+use md5::{Digest, Md5};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const API_KEY: &str = "09844205d1de8adc26110817477a2b70";
+const SIGN_SALT: &str = "1111794526631159597";
+const BASE_URL: &str = "https://api.xiachufang.com/v2/";
+const RECOMMEND_EP: &str = "homepage/paged_waterfall_recommendations.json";
+const DETAIL_EP: &str = "recipe/detail.json";
+const VERSION_CODE: &str = "933";
+const OS_VERSION: &str = "13";
+const TIMEZONE: &str = "Asia/Shanghai";
+
+/// Signature.toCharsString() = 证书 DER 字节的小写 hex（不是 latin-1）
+static CERT_CHARS: OnceLock<String> = OnceLock::new();
+
+fn cert_chars() -> &'static str {
+    CERT_CHARS.get_or_init(|| {
+        let der = include_bytes!("../cert/cert0.der");
+        let mut s = String::with_capacity(der.len() * 2);
+        for b in der.iter() {
+            s.push_str(&format!("{:02x}", b));
+        }
+        s
+    })
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// 与 Python urllib.parse.urlencode(quote_plus, safe='') 等价
+fn urlencode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for &b in input.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+fn api_sign(params: &BTreeMap<String, String>) -> String {
+    let mut raw = String::new();
+    for (k, v) in params {
+        raw.push_str(k);
+        raw.push_str(v);
+    }
+    raw.push_str(SIGN_SALT);
+    raw.push_str(cert_chars());
+
+    let mut hasher = Md5::new();
+    hasher.update(raw.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+fn common_params() -> BTreeMap<String, String> {
+    let mut p = BTreeMap::new();
+    p.insert("api_key".to_string(), API_KEY.to_string());
+    p.insert("version".to_string(), VERSION_CODE.to_string());
+    p.insert("origin".to_string(), "android".to_string());
+    p.insert("os_version".to_string(), OS_VERSION.to_string());
+    p.insert("_ts".to_string(), now_secs().to_string());
+    p.insert(
+        "nonce".to_string(),
+        uuid::Uuid::new_v4().to_string().to_uppercase(),
+    );
+    p.insert("webp".to_string(), "1".to_string());
+    p.insert("timezone".to_string(), TIMEZONE.to_string());
+    p
+}
+
+fn build_url(endpoint: &str, mut params: BTreeMap<String, String>) -> String {
+    // 先签名，再追加 api_sign（api_sign 本身不参与签名）
+    let sign = api_sign(&params);
+    params.insert("api_sign".to_string(), sign);
+    let query = params
+        .iter()
+        .map(|(k, v)| format!("{}={}", urlencode(k), urlencode(v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{}{}?{}", BASE_URL, endpoint, query)
+}
+
+/// 推荐流（Volley 路径）：cursor 必须存在并参与签名，首屏传 ""
+pub fn recommend_url(cursor: &str, size: i32) -> String {
+    let mut p = common_params();
+    p.insert("cursor".to_string(), cursor.to_string());
+    p.insert("size".to_string(), size.to_string());
+    build_url(RECOMMEND_EP, p)
+}
+
+/// 食谱详情（Retrofit 路径）：绝对不能带 cursor，否则 1011
+pub fn detail_url(recipe_id: &str) -> String {
+    let mut p = common_params();
+    p.insert("recipe_id".to_string(), recipe_id.to_string());
+    p.insert("size".to_string(), "1".to_string());
+    build_url(DETAIL_EP, p)
+}
+
+fn json_or_null(v: Option<&Value>) -> Value {
+    v.cloned().unwrap_or(Value::Null)
+}
+
+fn resolve_image(pattern: Option<&str>, w: u32, h: u32, fmt: &str) -> Value {
+    match pattern {
+        Some(p) if !p.is_empty() => Value::String(
+            p.replace("{width}", &w.to_string())
+                .replace("{height}", &h.to_string())
+                .replace("{format}", fmt),
+        ),
+        _ => Value::Null,
+    }
+}
+
+fn recipe_id_from_url(url: Option<&str>) -> Value {
+    match url {
+        Some(u) => match u.split("/recipe/").nth(1) {
+            Some(rest) => {
+                let id = rest.split('/').next().unwrap_or("");
+                if id.is_empty() {
+                    Value::Null
+                } else {
+                    Value::String(id.to_string())
+                }
+            }
+            None => Value::Null,
+        },
+        None => Value::Null,
+    }
+}
+
+fn map_of(v: Option<&Value>) -> Map<String, Value> {
+    match v.and_then(Value::as_object) {
+        Some(m) => m.clone(),
+        None => Map::new(),
+    }
+}
+
+/// 解析推荐流响应，输出与 Python parse_recommend 相同的结构
+pub fn parse_recommend(raw: &str) -> Result<Value, String> {
+    let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if resp.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({
+            "status": json_or_null(resp.get("status")),
+            "raw": resp
+        }));
+    }
+
+    let content = map_of(resp.get("content"));
+    let cells = content
+        .get("multiplex_cells")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut items: Vec<Value> = Vec::new();
+    let mut video_count = 0usize;
+
+    for c in &cells {
+        let cell = match c.get("recommendation_cell") {
+            Some(v) if !v.is_null() => v,
+            _ => continue,
+        };
+        let author = map_of(cell.get("author"));
+        let image = map_of(cell.get("image"));
+        let extra = map_of(cell.get("extra"));
+        let is_video = extra
+            .get("is_video_recipe")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if is_video {
+            video_count += 1;
+        }
+
+        let img_pattern = image.get("url_pattern").and_then(Value::as_str);
+        let author_img_pattern = author
+            .get("image")
+            .and_then(|v| v.get("url_pattern"))
+            .and_then(Value::as_str);
+        let url = cell.get("url").and_then(Value::as_str);
+
+        items.push(json!({
+            "identification": json_or_null(cell.get("identification")),
+            "title_1st": json_or_null(cell.get("title_1st")),
+            "title_2nd": json_or_null(cell.get("title_2nd")),
+            "title_3rd": json_or_null(cell.get("title_3rd")),
+            "label": json_or_null(cell.get("label")),
+            "url": json_or_null(cell.get("url")),
+            "is_video_recipe": is_video,
+            "n_collects": json_or_null(extra.get("n_collects")),
+            "image": {
+                "url_pattern": json_or_null(image.get("url_pattern")),
+                "url": resolve_image(img_pattern, 720, 720, "jpeg"),
+                "ident": json_or_null(image.get("ident"))
+            },
+            "author": {
+                "name": json_or_null(author.get("name")),
+                "user_id": json_or_null(author.get("user_id")),
+                "url": json_or_null(author.get("url")),
+                "image_url": resolve_image(author_img_pattern, 132, 132, "jpeg")
+            },
+            "recipe_id": recipe_id_from_url(url)
+        }));
+    }
+
+    let cursor = map_of(content.get("cursor"));
+    Ok(json!({
+        "status": "ok",
+        "count": items.len(),
+        "video_count": video_count,
+        "items": items,
+        "cursor_next": json_or_null(cursor.get("next")),
+        "has_more": cursor.get("has_next").and_then(Value::as_bool).unwrap_or(false)
+    }))
+}
+
+/// 解析食谱详情，重点取 cover_micro_video.url（video.video_url 常为空）
+pub fn parse_detail(raw: &str) -> Result<Value, String> {
+    let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if resp.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({
+            "status": json_or_null(resp.get("status")),
+            "raw": resp
+        }));
+    }
+
+    let content = map_of(resp.get("content"));
+    let recipe = map_of(content.get("recipe"));
+    let author = map_of(recipe.get("author"));
+    let cover = recipe
+        .get("cover_micro_video")
+        .filter(|v| !v.is_null())
+        .or_else(|| recipe.get("vod_video"))
+        .cloned()
+        .unwrap_or(json!({}));
+    let video = map_of(recipe.get("video"));
+    let img_pattern = recipe
+        .get("image")
+        .and_then(|v| v.get("url_pattern"))
+        .and_then(Value::as_str);
+
+    Ok(json!({
+        "recipe_id": json_or_null(recipe.get("id")),
+        "title": json_or_null(recipe.get("name")),
+        "desc": json_or_null(recipe.get("desc")),
+        "author": {
+            "name": json_or_null(author.get("name")),
+            "id": json_or_null(author.get("id")),
+            "url": json_or_null(author.get("url"))
+        },
+        "cover_image": resolve_image(img_pattern, 720, 720, "jpeg"),
+        "video_url": json_or_null(cover.get("url")),
+        "video_ident": json_or_null(cover.get("ident")),
+        "video_width": json_or_null(cover.get("width")),
+        "video_height": json_or_null(cover.get("height")),
+        "video_duration": json_or_null(cover.get("duration")),
+        "video_url_alt": json_or_null(video.get("video_url"))
+    }))
+}
+
+// ------------------------------- JNI 桥接 -------------------------------
+
+fn jstring_to_string(env: &mut JNIEnv, s: &JString) -> String {
+    match env.get_string(s) {
+        Ok(v) => v.into(),
+        Err(_) => String::new(),
+    }
+}
+
+fn string_to_jstring<'local>(env: &mut JNIEnv<'local>, s: String) -> jstring {
+    match env.new_string(s) {
+        Ok(v) => v.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_recommendUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    cursor: JString<'local>,
+    size: jint,
+) -> jstring {
+    let c = jstring_to_string(&mut env, &cursor);
+    string_to_jstring(&mut env, recommend_url(&c, size))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_detailUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    recipe_id: JString<'local>,
+) -> jstring {
+    let id = jstring_to_string(&mut env, &recipe_id);
+    string_to_jstring(&mut env, detail_url(&id))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_parseRecommend<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let input = jstring_to_string(&mut env, &raw);
+    let out = match parse_recommend(&input) {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"status": "error", "message": e}).to_string(),
+    };
+    string_to_jstring(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_parseDetail<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let input = jstring_to_string(&mut env, &raw);
+    let out = match parse_detail(&input) {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"status": "error", "message": e}).to_string(),
+    };
+    string_to_jstring(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_engineVersion<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+) -> jstring {
+    string_to_jstring(&mut env, env!("CARGO_PKG_VERSION").to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_matches_python_reference() {
+        let mut p = common_params();
+        // 固定时间/nonce，与 Python 测试向量一致
+        p.insert("_ts".to_string(), "1700000000".to_string());
+        p.insert(
+            "nonce".to_string(),
+            "12345678-1234-1234-1234-1234567890AB".to_string(),
+        );
+        p.insert("cursor".to_string(), String::new());
+        p.insert("size".to_string(), "20".to_string());
+        assert_eq!(
+            api_sign(&p),
+            "f96dc845d7d7c714671f44d3f75c68d4",
+            "签名必须与 xcf_recommend.py 一致"
+        );
+    }
+
+    #[test]
+    fn detail_url_never_contains_cursor() {
+        let url = detail_url("107750614");
+        assert!(!url.contains("cursor"), "详情路径带 cursor 会导致 1011");
+        assert!(url.contains("recipe_id=107750614"));
+        assert!(url.contains("api_sign="));
+    }
+
+    #[test]
+    fn urlencode_matches_python_quote_plus() {
+        assert_eq!(urlencode("Asia/Shanghai"), "Asia%2FShanghai");
+        assert_eq!(urlencode("a b+c"), "a+b%2Bc");
+    }
+}

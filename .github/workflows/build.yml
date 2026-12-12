@@ -1,0 +1,200 @@
+name: Build XCF App (uView Pro + Rust)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release 标签（如 v1.0.0），留空自动生成'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-test:
+    name: Rust 核心单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Rust 稳定版
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/xcf-core/target
+          key: ${{ runner.os }}-xcf-cargo-test-${{ hashFiles('rust/xcf-core/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-xcf-cargo-test-
+
+      - name: 运行 xcf-core 测试
+        working-directory: rust/xcf-core
+        run: cargo test --release --locked
+
+  build-app:
+    name: 编译 Rust .so 与 uni-app App 资源
+    runs-on: ubuntu-latest
+    needs: rust-test
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 设置 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: 安装 Rust 及 Android 交叉编译目标
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      # 参考本项目 TVBox build.yml：不用 android-actions/setup-android@v3，
+      # 它安装已废弃的 tools 包，在新 cmdline-tools 上会失败。
+      - name: 配置 Android SDK / NDK
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+          echo "升级 Android cmdline-tools..."
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip" -o /tmp/cmdline-tools.zip
+          rm -rf "$ANDROID_HOME/cmdline-tools/latest" /tmp/cmdline-tools-extract
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest" /tmp/cmdline-tools-extract
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+          mv /tmp/cmdline-tools-extract/cmdline-tools/* "$ANDROID_HOME/cmdline-tools/latest/"
+          rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::未找到 sdkmanager"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;25.2.9519653" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
+
+      - name: 缓存 Cargo 交叉编译产物
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/xcf-core/target
+          key: ${{ runner.os }}-xcf-cargo-android-${{ hashFiles('rust/xcf-core/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-xcf-cargo-android-
+
+      - name: 安装 cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: 编译 Rust JNI 动态库（arm64-v8a / armeabi-v7a）
+        run: |
+          mkdir -p src/uni_modules/xcf-rust/utssdk/app-android/libs
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -o src/uni_modules/xcf-rust/utssdk/app-android/libs \
+            build --release --manifest-path rust/xcf-core/Cargo.toml
+          echo "--- 生成的 so ---"
+          find src/uni_modules/xcf-rust/utssdk/app-android/libs -name 'libxcf_core.so' -exec ls -lh {} +
+
+      - name: 安装前端依赖
+        run: npm ci --no-audit --no-fund
+
+      - name: 类型检查
+        run: npm run type-check
+
+      - name: 构建 uni-app App-Android 资源
+        run: npm run build:app-android
+
+      - name: 校验产物
+        run: |
+          set -euo pipefail
+          LIBS=src/uni_modules/xcf-rust/utssdk/app-android/libs
+          for abi in arm64-v8a armeabi-v7a; do
+            test -f "$LIBS/$abi/libxcf_core.so" || { echo "::error::缺少 $abi/libxcf_core.so"; exit 1; }
+          done
+          test -f dist/build/app/app-service.js || { echo "::error::缺少 app-service.js"; exit 1; }
+          test -f dist/build/app/manifest.json || { echo "::error::缺少 manifest.json"; exit 1; }
+          echo "OK  native 库与 App 资源齐全"
+          echo "--- App 资源 ---"
+          find dist/build/app -maxdepth 1 -type f -exec ls -lh {} +
+
+      # uni-app CLI 只能产出 App 资源（dist/build/app），不是可安装 APK。
+      # 真正的 APK 需要把该资源 + .so 作为自定义基座，用 HBuilderX 云端打包。
+      - name: 打包 App 资源与 native 库
+        id: pack
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="v${GITHUB_RUN_NUMBER}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          PKG="xcf-app-${TAG}"
+          mkdir -p "$PKG/app" "$PKG/native"
+          cp -R dist/build/app/. "$PKG/app/"
+          cp -R src/uni_modules/xcf-rust/utssdk/app-android/libs/. "$PKG/native/"
+          cat > "$PKG/README.txt" <<'EOF'
+          XCF App 构建产物说明
+          ===================
+          app/     : uni-app App-Android 资源（app-service.js / manifest.json / static 等）
+          native/  : Rust JNI 动态库（arm64-v8a / armeabi-v7a 的 libxcf_core.so）
+
+          packaging:
+          1. 在 HBuilderX 中打开源码工程 src/；
+          2. 把 native/<abi>/libxcf_core.so 放到
+             src/uni_modules/xcf-rust/utssdk/app-android/libs/<abi>/；
+          3. 制作自定义基座（包含 xcf-rust UTS 插件），真机调试；
+          4. 使用 HBuilderX 云端打包生成 APK。
+
+          GitHub Actions 无法直接产出 APK：uni-app CLI 不负责 DCloud 运行时与云端签名打包。
+          EOF
+          zip -qr "xcf-app-${TAG}.zip" "$PKG"
+          ls -lh "xcf-app-${TAG}.zip"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcf-app-resources
+          path: xcf-app-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 创建/更新 Release 并上传资源包
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.pack.outputs.tag }}
+          name: XCF App ${{ steps.pack.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: xcf-app-*.zip
