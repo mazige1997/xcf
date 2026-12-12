@@ -4,6 +4,8 @@ import path from 'path';
 import { UniRoot } from './src/uni_modules/uview-pro/plugins';
 
 export default defineConfig({
+    // WebView 壳把 H5 放在 assets/h5/ 下，资源必须用相对路径解析
+    base: './',
     plugins: [UniRoot(), Uni()],
     resolve: {
         alias: {

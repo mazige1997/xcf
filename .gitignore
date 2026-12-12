@@ -6,3 +6,12 @@ dist/
 rust/xcf-core/target/
 src/uni_modules/xcf-rust/utssdk/app-android/libs/*.so
 src/uni_modules/xcf-rust/utssdk/app-android/libs/*.aar
+
+# WebView 壳构建产物（CI 注入）
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/h5/
+android/app/src/main/assets/static/
+android/app/src/main/jniLibs/*/

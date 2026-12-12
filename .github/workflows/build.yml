@@ -1,4 +1,4 @@
-name: Build XCF App (uView Pro + Rust)
+name: Build XCF APK (uView Pro + Rust WebView Shell)
 
 on:
   push:
@@ -47,8 +47,8 @@ jobs:
         working-directory: rust/xcf-core
         run: cargo test --release --locked
 
-  build-app:
-    name: 编译 Rust .so 与 uni-app App 资源
+  build-apk:
+    name: 编译 WebView 壳 + Rust JNI，产出 APK
     runs-on: ubuntu-latest
     needs: rust-test
     steps:
@@ -57,18 +57,34 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: 设置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: 设置 Node 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: npm
 
+      - name: 缓存 Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-xcf-gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-xcf-gradle-
+
       - name: 安装 Rust 及 Android 交叉编译目标
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
 
-      # 参考本项目 TVBox build.yml：不用 android-actions/setup-android@v3，
+      # 沿用参考 build.yml：不用 android-actions/setup-android@v3，
       # 它安装已废弃的 tools 包，在新 cmdline-tools 上会失败。
       - name: 配置 Android SDK / NDK
         run: |
@@ -107,94 +123,128 @@ jobs:
       - name: 安装 cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: 编译 Rust JNI 动态库（arm64-v8a / armeabi-v7a）
+      - name: 编译 Rust JNI 动态库并注入原生壳
         run: |
-          mkdir -p src/uni_modules/xcf-rust/utssdk/app-android/libs
+          mkdir -p android/app/src/main/jniLibs
           cargo ndk \
             -t arm64-v8a \
             -t armeabi-v7a \
-            -o src/uni_modules/xcf-rust/utssdk/app-android/libs \
+            -o android/app/src/main/jniLibs \
             build --release --manifest-path rust/xcf-core/Cargo.toml
-          echo "--- 生成的 so ---"
-          find src/uni_modules/xcf-rust/utssdk/app-android/libs -name 'libxcf_core.so' -exec ls -lh {} +
+          echo "--- native 库 ---"
+          find android/app/src/main/jniLibs -name 'libxcf_core.so' -exec ls -lh {} +
 
-      - name: 安装前端依赖
-        run: npm ci --no-audit --no-fund
+      - name: 安装前端依赖并检查类型
+        run: |
+          npm ci --no-audit --no-fund
+          npm run type-check
 
-      - name: 类型检查
-        run: npm run type-check
+      - name: 构建 uni-app H5 资源
+        run: npm run build:h5
 
-      - name: 构建 uni-app App-Android 资源
-        run: npm run build:app-android
-
-      - name: 校验产物
+      - name: 注入 H5 资源到 WebView 壳
         run: |
           set -euo pipefail
-          LIBS=src/uni_modules/xcf-rust/utssdk/app-android/libs
-          for abi in arm64-v8a armeabi-v7a; do
-            test -f "$LIBS/$abi/libxcf_core.so" || { echo "::error::缺少 $abi/libxcf_core.so"; exit 1; }
+          test -f dist/build/h5/index.html || { echo "::error::H5 构建缺少 index.html"; exit 1; }
+          rm -rf android/app/src/main/assets/h5
+          mkdir -p android/app/src/main/assets/h5
+          cp -R dist/build/h5/. android/app/src/main/assets/h5/
+          # H5 里个别资源使用 /static/ 绝对路径，映射到 assets 根
+          if [ -d dist/build/h5/static ]; then
+            rm -rf android/app/src/main/assets/static
+            cp -R dist/build/h5/static android/app/src/main/assets/static
+          fi
+          echo "--- H5 入口 ---"
+          ls -lh android/app/src/main/assets/h5/index.html
+
+      - name: 赋予 Gradle Wrapper 执行权限
+        run: chmod +x ./gradlew
+        working-directory: android
+
+      - name: 构建 Release APK
+        working-directory: android
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            echo "::group::Gradle 构建 第 $attempt/3 次"
+            if ./gradlew :app:assembleRelease --no-daemon --stacktrace; then
+              ok=1
+              echo "::endgroup::"
+              break
+            fi
+            echo "::endgroup::"
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::第 $attempt 次构建失败，清理元数据缓存后重试"
+              rm -rf "$HOME/.gradle/caches/modules-2/metadata-*" \
+                     "$HOME/.gradle/caches/jars-9" \
+                     "$HOME/.gradle/caches/transforms-*"
+              ./gradlew --stop > /dev/null 2>&1 || true
+              sleep 5
+            fi
           done
-          test -f dist/build/app/app-service.js || { echo "::error::缺少 app-service.js"; exit 1; }
-          test -f dist/build/app/manifest.json || { echo "::error::缺少 manifest.json"; exit 1; }
-          echo "OK  native 库与 App 资源齐全"
-          echo "--- App 资源 ---"
-          find dist/build/app -maxdepth 1 -type f -exec ls -lh {} +
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::Gradle 构建连续 3 次失败"
+            exit 1
+          fi
 
-      # uni-app CLI 只能产出 App 资源（dist/build/app），不是可安装 APK。
-      # 真正的 APK 需要把该资源 + .so 作为自定义基座，用 HBuilderX 云端打包。
-      - name: 打包 App 资源与 native 库
-        id: pack
+      - name: 校验 APK 包名、native 库与 H5 资源
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
+          APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          test -n "$APK" || { echo "::error::未找到 APK"; find android/app/build/outputs/apk -type f; exit 1; }
+          echo "APK=$APK"
+          ls -lh "$APK"
+
+          AAPT2="$ANDROID_HOME/build-tools/34.0.0/aapt2"
+          PKG=$("$AAPT2" dump badging "$APK" | awk '/^package:/{print $2}' | sed "s/name='//;s/'//")
+          if [ "$PKG" != "io.xcf.shell" ]; then
+            echo "::error::包名错误: $PKG，期望 io.xcf.shell"
+            exit 1
+          fi
+          echo "OK  包名 -> $PKG"
+
+          LISTING=$(unzip -Z1 "$APK")
+          for item in "lib/arm64-v8a/libxcf_core.so" "lib/armeabi-v7a/libxcf_core.so" "assets/h5/index.html"; do
+            case "$LISTING" in
+              *"$item"*) echo "OK  包含 $item" ;;
+              *) echo "::error::APK 缺少 $item"; exit 1 ;;
+            esac
+          done
+          echo "--- native 库清单 ---"
+          printf '%s\n' "$LISTING" | grep -E '^lib/[^/]+/.*\.so$' | sort || true
+
+      - name: 解析 Release 标签
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            TAG="${{ inputs.release_tag }}"
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            TAG="$INPUT_TAG"
           else
             TAG="v${GITHUB_RUN_NUMBER}"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cp $(find android/app/build/outputs/apk/release -name '*.apk' | head -1) "xcf-app-${TAG}.apk"
 
-          PKG="xcf-app-${TAG}"
-          mkdir -p "$PKG/app" "$PKG/native"
-          cp -R dist/build/app/. "$PKG/app/"
-          cp -R src/uni_modules/xcf-rust/utssdk/app-android/libs/. "$PKG/native/"
-          cat > "$PKG/README.txt" <<'EOF'
-          XCF App 构建产物说明
-          ===================
-          app/     : uni-app App-Android 资源（app-service.js / manifest.json / static 等）
-          native/  : Rust JNI 动态库（arm64-v8a / armeabi-v7a 的 libxcf_core.so）
-
-          packaging:
-          1. 在 HBuilderX 中打开源码工程 src/；
-          2. 把 native/<abi>/libxcf_core.so 放到
-             src/uni_modules/xcf-rust/utssdk/app-android/libs/<abi>/；
-          3. 制作自定义基座（包含 xcf-rust UTS 插件），真机调试；
-          4. 使用 HBuilderX 云端打包生成 APK。
-
-          GitHub Actions 无法直接产出 APK：uni-app CLI 不负责 DCloud 运行时与云端签名打包。
-          EOF
-          zip -qr "xcf-app-${TAG}.zip" "$PKG"
-          ls -lh "xcf-app-${TAG}.zip"
-
-      - name: 上传构建产物
+      - name: 上传 APK 构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: xcf-app-resources
-          path: xcf-app-*.zip
+          name: xcf-app-apk
+          path: xcf-app-*.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: 创建/更新 Release 并上传资源包
+      - name: 创建/更新 Release 并上传 APK
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ steps.pack.outputs.tag }}
-          name: XCF App ${{ steps.pack.outputs.tag }}
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: XCF App ${{ steps.tag.outputs.tag }}
           generate_release_notes: true
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           overwrite_files: true
           fail_on_unmatched_files: true
-          files: xcf-app-*.zip
+          files: xcf-app-*.apk

@@ -1,0 +1,3 @@
+-keep class io.xcf.rust.XcfCore { *; }
+-keep class io.xcf.shell.XcfBridge { *; }
+-keepattributes *JavascriptInterface*
