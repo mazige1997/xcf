@@ -1,4 +1,4 @@
-name: Build XCF APK (uView Pro + Rust WebView Shell)
+name: Build XCF APK (ReactLynx + Rust)
 
 on:
   push:
@@ -48,7 +48,7 @@ jobs:
         run: cargo test --release --locked
 
   build-apk:
-    name: 编译 WebView 壳 + Rust JNI，产出 APK
+    name: 编译 LynxView 壳 + Rust JNI，产出 APK
     runs-on: ubuntu-latest
     needs: rust-test
     steps:
@@ -67,7 +67,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: npm
 
       - name: 缓存 Gradle
         uses: actions/cache@v4
@@ -85,8 +84,8 @@ jobs:
           targets: aarch64-linux-android,armv7-linux-androideabi
 
       # 沿用参考 build.yml：不用 android-actions/setup-android@v3，
-      # 它安装已废弃的 tools 包，在新 cmdline-tools 上会失败。
-      - name: 配置 Android SDK / NDK
+      # 它安装的 tools 包已废弃，在新 cmdline-tools 上会失败。
+      - name: 配置 Android SDK/NDK
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -125,6 +124,7 @@ jobs:
 
       - name: 编译 Rust JNI 动态库并注入原生壳
         run: |
+          set -euo pipefail
           mkdir -p android/app/src/main/jniLibs
           cargo ndk \
             -t arm64-v8a \
@@ -134,28 +134,22 @@ jobs:
           echo "--- native 库 ---"
           find android/app/src/main/jniLibs -name 'libxcf_core.so' -exec ls -lh {} +
 
-      - name: 安装前端依赖并检查类型
+      - name: 安装前端依赖并类型检查
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund --registry=https://registry.npmjs.org
           npm run type-check
 
-      - name: 构建 uni-app H5 资源
-        run: npm run build:h5
+      - name: 构建 ReactLynx bundle
+        run: npm run build
 
-      - name: 注入 H5 资源到 WebView 壳
+      - name: 注入 Lynx bundle 到原生壳 assets
         run: |
           set -euo pipefail
-          test -f dist/build/h5/index.html || { echo "::error::H5 构建缺少 index.html"; exit 1; }
-          rm -rf android/app/src/main/assets/h5
-          mkdir -p android/app/src/main/assets/h5
-          cp -R dist/build/h5/. android/app/src/main/assets/h5/
-          # H5 里个别资源使用 /static/ 绝对路径，映射到 assets 根
-          if [ -d dist/build/h5/static ]; then
-            rm -rf android/app/src/main/assets/static
-            cp -R dist/build/h5/static android/app/src/main/assets/static
-          fi
-          echo "--- H5 入口 ---"
-          ls -lh android/app/src/main/assets/h5/index.html
+          test -f dist/main.lynx.bundle || { echo "::error::缺少 main.lynx.bundle"; exit 1; }
+          mkdir -p android/app/src/main/assets
+          cp dist/main.lynx.bundle android/app/src/main/assets/main.lynx.bundle
+          echo "--- bundle ---"
+          ls -lh android/app/src/main/assets/main.lynx.bundle
 
       - name: 赋予 Gradle Wrapper 执行权限
         run: chmod +x ./gradlew
@@ -187,7 +181,7 @@ jobs:
             exit 1
           fi
 
-      - name: 校验 APK 包名、native 库与 H5 资源
+      - name: 校验 APK 包名、native 库与 Lynx bundle
         run: |
           set -euo pipefail
           APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
@@ -204,7 +198,7 @@ jobs:
           echo "OK  包名 -> $PKG"
 
           LISTING=$(unzip -Z1 "$APK")
-          for item in "lib/arm64-v8a/libxcf_core.so" "lib/armeabi-v7a/libxcf_core.so" "assets/h5/index.html"; do
+          for item in "lib/arm64-v8a/libxcf_core.so" "lib/armeabi-v7a/libxcf_core.so" "assets/main.lynx.bundle"; do
             case "$LISTING" in
               *"$item"*) echo "OK  包含 $item" ;;
               *) echo "::error::APK 缺少 $item"; exit 1 ;;

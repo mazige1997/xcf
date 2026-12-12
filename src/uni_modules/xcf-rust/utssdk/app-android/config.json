@@ -1,5 +1,0 @@
-{
-  "abis": ["armeabi-v7a", "arm64-v8a"],
-  "minSdkVersion": 22,
-  "dependencies": []
-}

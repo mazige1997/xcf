@@ -1,27 +1,20 @@
 {
-  "extends": "@vue/tsconfig/tsconfig.json",
   "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@lynx-js/react",
+    "strict": true,
+    "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "sourceMap": true,
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./src/*"],
-      "uview-pro": ["./src/uni_modules/uview-pro"],
-      "uview-pro/*": ["./src/uni_modules/uview-pro/*"]
-    },
-    "lib": ["esnext", "dom"],
-    "types": ["@dcloudio/types", "node", "vite/client"],
-    "typeRoots": ["./types", "./src/uni_modules/uview-pro/types", "./node_modules/@types", "./node_modules"],
+    "esModuleInterop": true,
     "skipLibCheck": true,
-    "allowJs": true,
-    "strict": false,
-    "noImplicitAny": false,
-    "strictNullChecks": false
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "lib": ["ES2022"],
+    "types": ["@lynx-js/types"]
   },
-  "vueCompilerOptions": {
-    "strictTemplates": false,
-    "target": 3
-  },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "types/**/*.d.ts", "*.d.ts"],
-  "exclude": ["src/uni_modules/**/*.js", "node_modules"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts", "lynx.config.ts"]
 }

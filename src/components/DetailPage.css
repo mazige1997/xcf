@@ -1,0 +1,155 @@
+.content {
+  flex: 1;
+  width: 100vw;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 30px;
+}
+
+.detail-cover {
+  width: 100vw;
+  height: 220px;
+  background-color: #000000;
+}
+
+.detail-head {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  background-color: #ffffff;
+}
+
+.detail-head--dark {
+  background-color: #282e38;
+}
+
+.detail-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1a1a1a;
+  line-height: 26px;
+}
+
+.detail-title--dark {
+  color: #ffffff;
+}
+
+.detail-badges {
+  display: flex;
+  flex-direction: row;
+  margin-top: 10px;
+}
+
+.detail-meta {
+  font-size: 12px;
+  color: #8b949e;
+  background-color: #f2f3f5;
+  border-radius: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.player-box {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  margin-left: 12px;
+  margin-right: 12px;
+  padding: 14px;
+  background-color: #1a1a1a;
+  border-radius: 10px;
+}
+
+.player-label {
+  font-size: 12px;
+  color: #8b949e;
+}
+
+.player-url {
+  font-size: 11px;
+  color: #58a6ff;
+  margin-top: 8px;
+  line-height: 16px;
+}
+
+.copy-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  margin-top: 12px;
+  border-radius: 18px;
+  border-width: 1px;
+  border-color: #ff6b35;
+  border-style: solid;
+}
+
+.copy-btn-text {
+  font-size: 13px;
+  color: #ff6b35;
+  font-weight: 600;
+}
+
+.info-group {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  margin-left: 12px;
+  margin-right: 12px;
+  background-color: #ffffff;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.info-group--dark {
+  background-color: #282e38;
+}
+
+.info-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  padding-left: 14px;
+  padding-right: 14px;
+  border-bottom-width: 0.5px;
+  border-bottom-color: #eaeef2;
+  border-bottom-style: solid;
+}
+
+.info-row--desc {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.info-label {
+  font-size: 13px;
+  color: #8b949e;
+  width: 80px;
+}
+
+.info-value {
+  font-size: 13px;
+  color: #1a1a1a;
+  flex: 1;
+  line-height: 20px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 24px;
+}
+
+.footer-text {
+  font-size: 11px;
+  color: #8b949e;
+}

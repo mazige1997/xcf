@@ -2,63 +2,40 @@ package io.xcf.shell;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.view.Window;
 
-import androidx.webkit.WebViewAssetLoader;
+import com.lynx.tasm.LynxView;
+import com.lynx.tasm.LynxViewBuilder;
 
-/**
- * 原生壳：以 https 源加载 uni-app H5 资源，并注入 Rust 桥接对象。
- */
+/** 原生壳：用 LynxView 渲染 ReactLynx 产物 main.lynx.bundle。 */
 public class MainActivity extends Activity {
 
-    private WebView webView;
+    private static final String BUNDLE_URL = "main.lynx.bundle";
+
+    private LynxView lynxView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
 
-        WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
-                .build();
+        lynxView = buildLynxView();
+        setContentView(lynxView);
 
-        webView = new WebView(this);
-        setContentView(webView);
-
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false);
-        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-
-        webView.addJavascriptInterface(new XcfBridge(webView), "XcfNative");
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assetLoader.shouldInterceptRequest(request.getRequestUrl());
-            }
-        });
-
-        webView.loadUrl("https://appassets.androidplatform.net/assets/h5/index.html");
+        lynxView.renderTemplateUrl(BUNDLE_URL, "");
     }
 
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+    private LynxView buildLynxView() {
+        LynxViewBuilder builder = new LynxViewBuilder();
+        builder.setTemplateProvider(new AssetTemplateProvider(this));
+        return builder.build(this);
     }
 
     @Override
     protected void onDestroy() {
-        if (webView != null) {
-            webView.destroy();
-            webView = null;
+        if (lynxView != null) {
+            lynxView.destroy();
+            lynxView = null;
         }
         super.onDestroy();
     }

@@ -1,8 +1,0 @@
-/** Rust 核心引擎对外 API 声明 */
-export interface XcfRustEngine {
-    recommendUrl(cursor: string, size: number): string;
-    detailUrl(recipeId: string): string;
-    parseRecommend(rawJson: string): string;
-    parseDetail(rawJson: string): string;
-    engineVersion(): string;
-}

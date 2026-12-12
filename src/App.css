@@ -1,0 +1,102 @@
+page {
+  background-color: #f0f2f5;
+}
+
+text {
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+}
+
+.page--light {
+  background-color: #f0f2f5;
+}
+
+.page--dark {
+  background-color: #181d25;
+}
+
+.navbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding-left: 16px;
+  padding-right: 16px;
+  background-color: #ffffff;
+  border-bottom-width: 0.5px;
+  border-bottom-color: #e5e5e5;
+  border-bottom-style: solid;
+}
+
+.navbar-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.navbar-title--sub {
+  font-size: 14px;
+  font-weight: 400;
+  color: #57606a;
+}
+
+.navbar-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.navbar-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.navbar-spacer {
+  width: 60px;
+}
+
+.engine-tag {
+  font-size: 11px;
+  color: #ffffff;
+  background-color: #ff6b35;
+  border-radius: 9px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  padding-left: 7px;
+  padding-right: 7px;
+}
+
+.gear {
+  font-size: 20px;
+  color: #57606a;
+  margin-left: 10px;
+}
+
+.back {
+  font-size: 28px;
+  color: #57606a;
+  margin-right: 4px;
+  line-height: 28px;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 80px;
+  padding-bottom: 80px;
+}
+
+.notice-text {
+  font-size: 14px;
+  color: #8b949e;
+}
