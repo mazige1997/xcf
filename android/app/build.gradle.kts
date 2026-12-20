@@ -8,12 +8,12 @@ plugins {
 
 android {
     namespace = "io.xcf.shell"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "io.xcf.shell"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 200
         versionName = "2.0.0"
 

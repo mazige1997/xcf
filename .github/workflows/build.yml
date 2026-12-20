@@ -97,7 +97,7 @@ jobs:
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;25.2.9519653" > /dev/null
+          "$SDKMANAGER" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "ndk;25.2.9519653" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
 
       - name: 缓存 Cargo 交叉编译产物
@@ -178,7 +178,7 @@ jobs:
           echo "APK=$APK"
           ls -lh "$APK"
 
-          AAPT2="$ANDROID_HOME/build-tools/34.0.0/aapt2"
+          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           PKG=$("$AAPT2" dump badging "$APK" | awk '/^package:/{print $2}' | sed "s/name='//;s/'//")
           if [ "$PKG" != "io.xcf.shell" ]; then
             echo "::error::包名错误: $PKG，期望 io.xcf.shell"
