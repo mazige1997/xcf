@@ -25,3 +25,4 @@ echo "已生成："
 find "$LIBS" -name 'libxcf_core.so' -print
 
 echo "下一步：cd android && ./gradlew assembleRelease"
+echo "产物：app/build/outputs/apk/release/app-arm64-v8a-release.apk（64 位）与 app-armeabi-v7a-release.apk（32 位）"

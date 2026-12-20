@@ -22,6 +22,16 @@ android {
         }
     }
 
+    // 最终产物按 ABI 分开：64 位 arm64-v8a 与 32 位 armeabi-v7a 各一个 APK。
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

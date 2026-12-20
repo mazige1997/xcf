@@ -2,14 +2,9 @@
 
 package io.xcf.shell.ui.favorites
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -17,11 +12,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -29,12 +24,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import io.xcf.shell.data.db.CachedRecipe
+import io.xcf.shell.ui.components.RecipeCard
 
 @Composable
 fun FavoritesScreen(
@@ -60,38 +54,44 @@ fun FavoritesScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 180.dp),
+                columns = GridCells.Adaptive(minSize = 150.dp),
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(favorites, key = { it.id }) { favorite ->
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.clickable {
-                            onOpenDetail(favorite.id, favorite.title, favorite.imageUrl)
-                        },
-                    ) {
-                        AsyncImage(
-                            model = favorite.imageUrl,
-                            contentDescription = favorite.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(140.dp),
+                    // 复用首页卡片，收藏页只额外叠一个删除入口，保持视觉与交互一致。
+                    val cached = CachedRecipe(
+                        id = favorite.id,
+                        title = favorite.title,
+                        author = favorite.author,
+                        imageUrl = favorite.imageUrl,
+                        video = false,
+                        sourceUrl = "",
+                        collects = "",
+                        position = 0L,
+                        fetchedAt = favorite.addedAt,
+                    )
+                    Box {
+                        RecipeCard(
+                            recipe = cached,
+                            onClick = { onOpenDetail(favorite.id, favorite.title, favorite.imageUrl) },
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        IconButton(
+                            onClick = { viewModel.remove(favorite.id) },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                         ) {
-                            Text(
-                                text = favorite.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(onClick = { viewModel.remove(favorite.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "取消收藏")
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "取消收藏",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(6.dp),
+                                )
                             }
                         }
                     }

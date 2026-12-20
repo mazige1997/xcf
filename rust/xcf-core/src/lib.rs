@@ -371,6 +371,16 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
         .cloned()
         .unwrap_or(json!({}));
     let video = map_of(recipe.get("video"));
+    // 视频教程本身没有文字做法步骤；即使源数据里残留 instructions，也不要解析出来展示。
+    let is_video = recipe
+        .get("is_video_recipe")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || cover
+            .get("url")
+            .and_then(Value::as_str)
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
     let img_pattern = recipe
         .get("image")
         .and_then(|v| v.get("url_pattern"))
@@ -388,6 +398,11 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or_default();
+    let instructions = if is_video {
+        json!([])
+    } else {
+        parse_instructions(&recipe)
+    };
     let labels: Vec<Value> = recipe
         .get("labels")
         .and_then(Value::as_array)
@@ -421,8 +436,9 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
         "video_height": json_or_null(cover.get("height")),
         "video_duration": json_or_null(cover.get("duration")),
         "video_url_alt": json_or_null(video.get("video_url")),
+        "is_video": is_video,
         "ingredients": parse_ingredients(&recipe),
-        "instructions": parse_instructions(&recipe),
+        "instructions": instructions,
         "tips": tips,
         "score": score,
         "labels": labels,
@@ -1003,7 +1019,6 @@ mod tests {
                 "score":"7.7",
                 "author":{"name":"厨师","id":"1"},
                 "image":{"url_pattern":"https://img/{width}w_{height}h.{format}"},
-                "cover_micro_video":{"url":"https://video.mp4","width":1080,"height":1920,"duration":42.5},
                 "stats":{"n_cooked":"615","n_collects":"29.3万","n_comments":"0"},
                 "labels":[{"label":{"text":"高分菜谱"}}],
                 "ingredients":[
@@ -1018,6 +1033,7 @@ mod tests {
         }"#;
         let parsed = parse_detail(raw).unwrap();
         assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["is_video"], false);
         assert_eq!(parsed["recipe_id"], "107013046");
         assert_eq!(parsed["tips"], "小火炒糖色");
         assert_eq!(parsed["score"], "7.7");
@@ -1036,6 +1052,32 @@ mod tests {
         assert_eq!(steps[1]["image_url"], "https://step2.jpg");
         assert_eq!(parsed["labels"][0], "高分菜谱");
         assert_eq!(parsed["n_cooked"], "615");
+    }
+
+    #[test]
+    fn parse_detail_does_not_add_steps_to_video_tutorial() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{"recipe":{
+                "id":"109999999","name":"三分钟视频教程","desc":"跟着视频做",
+                "is_video_recipe":true,
+                "author":{"name":"厨师"},
+                "image":{"url_pattern":"https://img/{width}w_{height}h.{format}"},
+                "cover_micro_video":{"url":"https://video.mp4","width":1080,"height":1920,"duration":42.5},
+                "instructions":[
+                    {"instruction":{"step":"1","text":"残留的步骤文本"}}
+                ]
+            }}
+        }"#;
+        let parsed = parse_detail(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["is_video"], true);
+        assert_eq!(parsed["video_url"], "https://video.mp4");
+        assert_eq!(
+            parsed["instructions"].as_array().map(Vec::len),
+            Some(0),
+            "视频教程不应展示做法步骤"
+        );
     }
 
     #[test]

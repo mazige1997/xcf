@@ -114,12 +114,10 @@ fun SettingsScreen(
             )
             InfoRow(
                 "引擎能力",
-                "推荐流 · 详情 · 按食材搜索 · 榜单 · 分类 · 主题 · 视频解析（9 个端点）",
+                "推荐 · 搜索 · 详情 · 视频解析",
             )
             Text(
-                text = "全部接口由 Rust 引擎签名并解析：推荐流、详情、按食材搜索（get_recipes_by_ings）、" +
-                    "榜单列表与榜单食谱、分类食谱、三餐主题、视频地址解析。" +
-                    "从首页右上角「探索」进入；无 so 时自动回退到样例数据。",
+                text = "应用数据由 Rust 引擎签名并解析；无原生库时自动使用离线样例。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -137,8 +135,7 @@ fun SettingsScreen(
 
             SectionTitle("关于")
             Text(
-                text = "分层架构参考 JetNews / Jetcaster，自适应双栏参考 Adaptive Apps，" +
-                    "离线数据层参考 Fruitties，帧率监控参考 JankStats。",
+                text = "下厨房 · 好好吃饭，从找到想做的那道菜开始。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

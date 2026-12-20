@@ -3,7 +3,6 @@
 package io.xcf.shell.ui.explore
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -80,7 +78,7 @@ fun ExploreScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("探索 · 更多接口") },
+                title = { Text("发现") },
             )
         },
     ) { padding ->
@@ -226,7 +224,6 @@ private fun ThemeTab(themes: List<io.xcf.shell.data.ThemeItem>) {
     ) {
         items(themes, key = { it.themeId ?: it.name ?: it.hashCode().toString() }) { theme ->
             Card(
-                modifier = Modifier.clickable { /* 主题详情可用浏览器打开 url */ },
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             ) {
                 Column {

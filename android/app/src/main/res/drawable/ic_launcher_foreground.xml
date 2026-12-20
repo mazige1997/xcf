@@ -1,30 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.62"
-        android:scaleY="0.62"
-        android:translateX="20.52"
-        android:translateY="20.52">
+    <!-- 自适应图标安全区：图形控制在中心 72% 范围内。 -->
+    <group android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="15.12"
+        android:translateY="15.12">
+
+        <!-- 汤碗底部柔和阴影 -->
         <path
-            android:pathData="M30,60 L78,60 C78,76 67,86 54,86 C41,86 30,76 30,60 Z"
+            android:pathData="M25,74 C27,86 39,94 54,94 C69,94 81,86 83,74 Z"
+            android:fillColor="#26000000" />
+
+        <!-- 碗身 -->
+        <path android:pathData="M26,60 L82,60 C80,78 69,90 54,90 C39,90 28,78 26,60 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear"
+                    android:startX="54" android:startY="60"
+                    android:endX="54" android:endY="90">
+                    <item android:offset="0" android:color="#FFFFFFFF" />
+                    <item android:offset="1" android:color="#FFFFE9DC" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 碗沿与内壁高光 -->
+        <path
+            android:pathData="M21,55 L87,55 A3,3 0 0 1 90,58 L90,61 A3,3 0 0 1 87,64 L21,64 A3,3 0 0 1 18,61 L18,58 A3,3 0 0 1 21,55 Z"
             android:fillColor="#FFFFFF" />
         <path
-            android:pathData="M27,58 L81,58 A2,2 0 0 1 81,62 L27,62 A2,2 0 0 1 27,58 Z"
-            android:fillColor="#FFE0B2" />
-        <path
-            android:pathData="M44,52 C39,45 49,40 44,31 M54,54 C49,46 59,41 54,29 M64,52 C59,45 69,40 64,31"
+            android:pathData="M25,64 C34,69 74,69 83,64"
             android:fillColor="#00000000"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="3"
+            android:strokeColor="#FFFFD3BA"
+            android:strokeWidth="2"
+            android:strokeLineCap="round" />
+
+        <!-- 热气 -->
+        <path
+            android:pathData="M41,52 C35,44 47,39 41,29"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.4"
             android:strokeLineCap="round" />
         <path
-            android:pathData="M70,34 L84,18 M77,36 L91,20"
+            android:pathData="M54,53 C48,44 60,39 54,26"
             android:fillColor="#00000000"
-            android:strokeColor="#FFE0B2"
-            android:strokeWidth="3.2"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M67,52 C61,44 73,39 67,29"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.4"
+            android:strokeLineCap="round" />
+
+        <!-- 筷子：深色描边 + 浅色高光，增强小尺寸下的可辨识度 -->
+        <path
+            android:pathData="M67,44 L91,16"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFE39A"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M68,43 L90,18"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFF1CF"
+            android:strokeWidth="2.4"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M76,46 L98,23"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFD98C"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M77,45 L96,25"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFF1CF"
+            android:strokeWidth="2.4"
             android:strokeLineCap="round" />
     </group>
 </vector>

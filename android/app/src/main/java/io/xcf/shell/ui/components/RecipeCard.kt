@@ -73,7 +73,7 @@ fun RecipeCard(
                 )
                 if (recipe.video) {
                     Surface(
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.tertiary,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .align(Alignment.TopEnd)

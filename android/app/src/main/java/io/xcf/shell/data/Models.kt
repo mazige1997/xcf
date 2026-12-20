@@ -163,6 +163,8 @@ data class DetailResult(
     val videoDuration: Double? = null,
     @SerialName("video_url_alt")
     val videoUrlAlt: String? = null,
+    @SerialName("is_video")
+    val isVideo: Boolean = false,
     val ingredients: List<Ingredient> = emptyList(),
     val instructions: List<CookingStep> = emptyList(),
     val tips: String? = null,

@@ -102,6 +102,7 @@ fun DetailScreen(
             loading = loading,
             copied = copied,
             favorite = favorite,
+            showInlineFavorite = embedded,
             fallbackTitle = title,
             fallbackCover = cover,
             onFavorite = onToggleFavorite,
@@ -158,6 +159,7 @@ private fun DetailBody(
     loading: Boolean,
     copied: Boolean,
     favorite: Boolean,
+    showInlineFavorite: Boolean,
     fallbackTitle: String,
     fallbackCover: String,
     onFavorite: () -> Unit,
@@ -221,12 +223,15 @@ private fun DetailBody(
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = onFavorite) {
-                            Icon(
-                                imageVector = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                contentDescription = "收藏",
-                                tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
+                        // 非嵌入模式下顶栏已有收藏入口，这里不再重复显示。
+                        if (showInlineFavorite) {
+                            IconButton(onClick = onFavorite) {
+                                Icon(
+                                    imageVector = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = "收藏",
+                                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
 
@@ -244,7 +249,7 @@ private fun DetailBody(
                     if (!videoUrl.isNullOrEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "视频教程 · Rust 引擎解析",
+                            text = "视频教程",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -280,7 +285,6 @@ private fun DetailBody(
                     ) {
                         Column(Modifier.padding(14.dp)) {
                             InfoRow("作者", current.author?.name ?: "未知")
-                            InfoRow("食谱 ID", current.recipeId.orEmpty())
                             if (current.videoWidth != null && current.videoHeight != null) {
                                 InfoRow("分辨率", "${current.videoWidth} × ${current.videoHeight}")
                             }
@@ -337,7 +341,8 @@ private fun DetailBody(
                         }
                     }
 
-                    if (current.instructions.isNotEmpty()) {
+                    // 视频教程没有文字做法步骤；只有图文菜谱才展示步骤卡片。
+                    if (!current.isVideo && current.instructions.isNotEmpty()) {
                         Spacer(Modifier.height(20.dp))
                         SectionTitle("做法步骤（${current.instructions.size}）")
                         Spacer(Modifier.height(8.dp))

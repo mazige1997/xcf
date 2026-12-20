@@ -3,10 +3,10 @@
 package io.xcf.shell.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -26,7 +26,7 @@ import kotlinx.serialization.Serializable
 /** 主流 App 的四个顶级目的地：首页 / 探索 / 收藏 / 我的。 */
 enum class TopLevel(val label: String) {
     HOME("首页"),
-    EXPLORE("探索"),
+    EXPLORE("发现"),
     FAVORITES("收藏"),
     MINE("我的"),
 }
@@ -63,7 +63,7 @@ private fun navigateTopLevel(navController: NavHostController, destination: TopL
 @Composable
 private fun topLevelItems(): List<Pair<TopLevel, androidx.compose.ui.graphics.vector.ImageVector>> = listOf(
     TopLevel.HOME to Icons.Filled.Home,
-    TopLevel.EXPLORE to Icons.Filled.Search,
+    TopLevel.EXPLORE to Icons.Filled.Explore,
     TopLevel.FAVORITES to Icons.Filled.Favorite,
     TopLevel.MINE to Icons.Filled.Person,
 )

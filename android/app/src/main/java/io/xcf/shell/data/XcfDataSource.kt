@@ -119,22 +119,15 @@ class XcfDataSource(private val context: Context) {
             status = "ok",
             recipeId = item.recipeId,
             title = item.title,
-            desc = "预览模式未请求真实视频地址；安装 libxcf_core.so 后由 Rust 引擎解析。",
+            desc = if (item.isVideo) {
+                "视频教程：在下方播放即可；该内容本身没有文字做法步骤。"
+            } else {
+                "预览模式未请求真实详情；安装 libxcf_core.so 后由 Rust 引擎解析图文步骤。"
+            },
             author = item.author,
             coverImage = item.image?.url,
-            ingredients = listOf(
-                Ingredient(name = "主料", amount = "适量", cat = "M"),
-                Ingredient(name = "调味料", amount = "少许", cat = "M"),
-            ),
-            instructions = listOf(
-                CookingStep(
-                    step = "1",
-                    text = "这是预览模式的示例步骤。安装 libxcf_core.so 后，Rust 引擎会解析真实的图文步骤与配图。",
-                    imageUrl = item.image?.url,
-                ),
-                CookingStep(step = "2", text = "准备好食材，按照步骤操作即可完成。"),
-            ),
-            tips = "预览模式提示：真实食材、步骤和视频需安装原生引擎后加载。",
+            isVideo = item.isVideo,
+            // 预览模式不伪造食材/步骤，避免把示例内容当成真实做法强加给用户。
         )
     }
 
