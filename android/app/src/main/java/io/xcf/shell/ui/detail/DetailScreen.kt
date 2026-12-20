@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.VideoView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -162,7 +164,9 @@ private fun DetailBody(
     onCopy: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    var fullscreenUrl by remember { mutableStateOf<String?>(null) }
+    // 内联播放器与全屏播放器共享一个控制器，用于暂停/续播与进度继承。
+    val videoController = remember { VideoController() }
+    var fullscreenRequest by remember { mutableStateOf<FullscreenRequest?>(null) }
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()),
     ) {
@@ -185,14 +189,30 @@ private fun DetailBody(
                     modifier = Modifier.padding(20.dp),
                 )
             } else {
-                AsyncImage(
-                    model = current.coverImage ?: fallbackCover,
-                    contentDescription = current.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp),
-                )
+                Box {
+                    AsyncImage(
+                        model = current.coverImage ?: fallbackCover,
+                        contentDescription = current.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.36f),
+                                    ),
+                                ),
+                            ),
+                    )
+                }
 
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +254,10 @@ private fun DetailBody(
                                 url = videoUrl,
                                 videoWidth = current.videoWidth,
                                 videoHeight = current.videoHeight,
-                                onFullscreen = { fullscreenUrl = it },
+                                controller = videoController,
+                                onFullscreen = { position ->
+                                    fullscreenRequest = FullscreenRequest(videoUrl, position.coerceAtLeast(0))
+                                },
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -328,9 +351,55 @@ private fun DetailBody(
         }
     }
 
-    val activeFullscreenUrl = fullscreenUrl
-    if (!activeFullscreenUrl.isNullOrEmpty()) {
-        FullscreenVideoDialog(url = activeFullscreenUrl) { fullscreenUrl = null }
+    val activeRequest = fullscreenRequest
+    if (activeRequest != null && activeRequest.url.isNotEmpty()) {
+        FullscreenVideoDialog(
+            request = activeRequest,
+            onDismiss = { endedAt ->
+                // 退出全屏时把进度交还给内联播放器，从同一位置继续播放。
+                videoController.resumeInline(endedAt)
+                fullscreenRequest = null
+            },
+        )
+    }
+}
+
+/** 全屏请求：记录视频地址与进入全屏瞬间内联播放器的进度（毫秒）。 */
+private data class FullscreenRequest(val url: String, val startPosition: Int)
+
+/**
+ * 内联播放器与全屏播放器共享的命令式控制器。
+ * VideoView 是 Android View，无法用 Compose state 直接同步播放位置，
+ * 因此把当前内联实例登记进来：进全屏前记录进度并暂停，退出时 seek 回该位置续播。
+ */
+private class VideoController {
+    private var inlinePlayer: VideoView? = null
+
+    fun registerInline(player: VideoView) {
+        inlinePlayer = player
+    }
+
+    fun unregisterInline(player: VideoView) {
+        if (inlinePlayer === player) inlinePlayer = null
+    }
+
+    /** 进入全屏：返回内联当前进度（毫秒），并暂停内联播放避免后台发声。 */
+    fun pauseInlineForFullscreen(): Int {
+        val player = inlinePlayer
+        val position = try { player?.currentPosition ?: 0 } catch (_: Exception) { 0 }
+        player?.pause()
+        return position.coerceAtLeast(0)
+    }
+
+    /** 退出全屏：让内联播放器从指定位置继续播放。 */
+    fun resumeInline(position: Int) {
+        val player = inlinePlayer ?: return
+        try {
+            player.seekTo(position.coerceAtLeast(0))
+            player.start()
+        } catch (_: Exception) {
+            // 播放器可能尚未 prepare 完成，忽略即可，onPrepared 会正常起播。
+        }
     }
 }
 
@@ -414,13 +483,18 @@ private fun VideoPlayer(
     url: String,
     videoWidth: Int?,
     videoHeight: Int?,
-    onFullscreen: (String) -> Unit,
+    controller: VideoController,
+    onFullscreen: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val player = remember(url) { VideoView(context) }
     DisposableEffect(url) {
-        onDispose { player.stopPlayback() }
+        controller.registerInline(player)
+        onDispose {
+            player.stopPlayback()
+            controller.unregisterInline(player)
+        }
     }
 
     // 竖屏视频按视频宽高比计算高度并限制在合理区间，避免被压扁/裁剪；
@@ -453,7 +527,7 @@ private fun VideoPlayer(
             )
         }
         IconButton(
-            onClick = { onFullscreen(url) },
+            onClick = { onFullscreen(controller.pauseInlineForFullscreen()) },
             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
         ) {
             Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
@@ -469,28 +543,45 @@ private fun VideoPlayer(
 }
 
 @Composable
-private fun FullscreenVideoDialog(url: String, onDismiss: () -> Unit) {
+private fun FullscreenVideoDialog(
+    request: FullscreenRequest,
+    onDismiss: (Int) -> Unit,
+) {
     val context = LocalContext.current
+    val player = remember(request.url) { VideoView(context) }
+    // 只有当关闭回调真正触发时才把进度交还内联播放器；
+    // DisposableEffect 仅负责释放资源，避免返回键 dismiss 与按钮 dismiss 各触发一次恢复。
+    var dismissed by remember(request.url) { mutableStateOf(false) }
+
+    fun closeWithPosition() {
+        if (dismissed) return
+        val position = try { player.currentPosition } catch (_: Exception) { 0 }
+        dismissed = true
+        onDismiss(position.coerceAtLeast(0))
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { closeWithPosition() },
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
         ),
     ) {
-        val player = remember(url) { VideoView(context) }
-        DisposableEffect(url) {
+        DisposableEffect(request.url) {
             onDispose { player.stopPlayback() }
         }
         Box(modifier = Modifier.fillMaxSize()) {
             AndroidView(
                 factory = {
                     player.apply {
-                        setVideoPath(url)
+                        setVideoPath(request.url)
                         setOnPreparedListener { mp ->
                             mp.isLooping = true
                             mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+                            if (request.startPosition > 0) {
+                                mp.seekTo(request.startPosition)
+                            }
                             mp.start()
                         }
                     }
@@ -498,7 +589,7 @@ private fun FullscreenVideoDialog(url: String, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             )
             IconButton(
-                onClick = onDismiss,
+                onClick = { closeWithPosition() },
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
             ) {
                 Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
