@@ -16,13 +16,11 @@ android {
         targetSdk = 35
         versionCode = 200
         versionName = "2.0.0"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
     }
 
     // 最终产物按 ABI 分开：64 位 arm64-v8a 与 32 位 armeabi-v7a 各一个 APK。
+    // 注意：AGP 不允许 defaultConfig.ndk.abiFilters 与 splits.abi 同时设置；
+    // ABI 范围完全由下方 splits 控制，jniLibs 中两个架构的 so 会分别打进对应 APK。
     splits {
         abi {
             isEnable = true
