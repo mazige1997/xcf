@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package io.xcf.shell.ui.favorites
 
 import androidx.compose.foundation.clickable

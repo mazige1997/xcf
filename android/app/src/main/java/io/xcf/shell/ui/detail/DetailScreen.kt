@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package io.xcf.shell.ui.detail
 
 import android.content.ClipData
