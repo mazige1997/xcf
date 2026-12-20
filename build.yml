@@ -87,7 +87,7 @@ jobs:
           curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip" -o /tmp/cmdline-tools.zip
           rm -rf "$ANDROID_HOME/cmdline-tools/latest" /tmp/cmdline-tools-extract
           mkdir -p "$ANDROID_HOME/cmdline-tools/latest" /tmp/cmdline-tools-extract
-          unzip -q /tmp/cmdline-tools.zip -o /tmp/cmdline-tools-extract
+          unzip -q -o /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
           mv /tmp/cmdline-tools-extract/cmdline-tools/* "$ANDROID_HOME/cmdline-tools/latest/"
           rm -rf /tmp/cmdline-tools-extract /tmp/cmdline-tools.zip
 
