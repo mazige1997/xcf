@@ -446,6 +446,11 @@ fn collect_search_nodes(value: &Value, out: &mut Vec<Value>) {
         Value::Object(map) => {
             let kind = map.get("kind").and_then(Value::as_i64).unwrap_or(0);
             let is_ad = map.get("is_ad").and_then(Value::as_bool).unwrap_or(false);
+            // 广告标记通常落在父节点上，其 object 子节点本身既没有 is_ad 也可能带
+            // title_1st，继续下钻会把广告误判成食谱。命中广告直接剪掉整棵子树。
+            if is_ad || kind == 1123 {
+                return;
+            }
             let has_recipe_hint = map.contains_key("title_1st")
                 || map.contains_key("recipe_id")
                 || (map.contains_key("id") && map.contains_key("name"))
