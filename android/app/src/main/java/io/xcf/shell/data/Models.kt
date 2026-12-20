@@ -1,0 +1,118 @@
+package io.xcf.shell.data
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+
+object LooseTextSerializer : KSerializer<String?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LooseText", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: String?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeString(value)
+    }
+
+    override fun deserialize(decoder: Decoder): String? {
+        return when (val element = decoder.decodeSerializableValue(JsonElement.serializer())) {
+            is JsonPrimitive -> element.content
+            JsonNull -> null
+            else -> null
+        }
+    }
+}
+
+@Serializable
+data class Author(
+    val name: String? = null,
+    @Serializable(with = LooseTextSerializer::class)
+    @SerialName("user_id")
+    val userId: String? = null,
+    val url: String? = null,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+)
+
+@Serializable
+data class RecipeImage(
+    val url: String? = null,
+    @SerialName("url_pattern")
+    val urlPattern: String? = null,
+    val ident: String? = null,
+)
+
+@Serializable
+data class RecommendItem(
+    val identification: String? = null,
+    @SerialName("title_1st")
+    val title: String? = null,
+    @SerialName("title_2nd")
+    val title2: String? = null,
+    @SerialName("title_3rd")
+    val title3: String? = null,
+    val label: String? = null,
+    val url: String? = null,
+    @SerialName("is_video_recipe")
+    val isVideo: Boolean = false,
+    @Serializable(with = LooseTextSerializer::class)
+    @SerialName("n_collects")
+    val collects: String? = null,
+    val image: RecipeImage? = null,
+    val author: Author? = null,
+    @Serializable(with = LooseTextSerializer::class)
+    @SerialName("recipe_id")
+    val recipeId: String? = null,
+)
+
+@Serializable
+data class RecommendResult(
+    val status: String = "ok",
+    val count: Int? = null,
+    @SerialName("video_count")
+    val videoCount: Int? = null,
+    val items: List<RecommendItem> = emptyList(),
+    @SerialName("cursor_next")
+    val cursorNext: String? = null,
+    @SerialName("has_more")
+    val hasMore: Boolean = false,
+    val message: String? = null,
+)
+
+@Serializable
+data class DetailResult(
+    val status: String? = null,
+    @Serializable(with = LooseTextSerializer::class)
+    @SerialName("recipe_id")
+    val recipeId: String? = null,
+    val title: String? = null,
+    val desc: String? = null,
+    val author: Author? = null,
+    @SerialName("cover_image")
+    val coverImage: String? = null,
+    @SerialName("video_url")
+    val videoUrl: String? = null,
+    @SerialName("video_ident")
+    val videoIdent: String? = null,
+    @SerialName("video_width")
+    val videoWidth: Int? = null,
+    @SerialName("video_height")
+    val videoHeight: Int? = null,
+    @SerialName("video_duration")
+    val videoDuration: Double? = null,
+    @SerialName("video_url_alt")
+    val videoUrlAlt: String? = null,
+    val message: String? = null,
+)
+
+fun DetailResult.isOk(): Boolean = status.isNullOrEmpty() || status == "ok"
+
+data class PageResult(
+    val cursor: String,
+    val hasMore: Boolean,
+)

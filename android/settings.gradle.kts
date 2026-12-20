@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "xcf-shell"
+rootProject.name = "xcf-app"
 include(":app")

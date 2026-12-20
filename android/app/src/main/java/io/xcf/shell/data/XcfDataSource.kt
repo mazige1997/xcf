@@ -1,0 +1,93 @@
+package io.xcf.shell.data
+
+import android.content.Context
+import io.xcf.rust.XcfCore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.UUID
+
+class XcfDataSource(private val context: Context) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
+    private val client = OkHttpClient()
+
+    val engine: String by lazy {
+        runCatching { XcfCore.engineVersion() }.getOrDefault("preview-mode")
+    }
+
+    val nativeAvailable: Boolean by lazy {
+        runCatching { XcfCore.engineVersion() }.isSuccess
+    }
+
+    suspend fun recommend(cursor: String = "", size: Int = 20): RecommendResult = withContext(Dispatchers.IO) {
+        if (!nativeAvailable) {
+            val sample = readSample()
+            if (cursor.isEmpty()) {
+                sample
+            } else {
+                RecommendResult(status = "ok", items = emptyList(), hasMore = false)
+            }
+        } else {
+            val url = XcfCore.recommendUrl(cursor, size)
+            val raw = httpGet(url)
+            json.decodeFromString<RecommendResult>(XcfCore.parseRecommend(raw))
+        }
+    }
+
+    suspend fun detail(recipeId: String): DetailResult = withContext(Dispatchers.IO) {
+        if (!nativeAvailable) {
+            previewDetail(recipeId)
+        } else {
+            val url = XcfCore.detailUrl(recipeId)
+            val raw = httpGet(url)
+            json.decodeFromString<DetailResult>(XcfCore.parseDetail(raw))
+        }
+    }
+
+    private fun readSample(): RecommendResult {
+        val text = context.assets.open("recommend_sample.json").bufferedReader().use { it.readText() }
+        return json.decodeFromString<RecommendResult>(text)
+    }
+
+    private fun previewDetail(recipeId: String): DetailResult {
+        val item = readSample().items.firstOrNull { it.recipeId == recipeId }
+            ?: return DetailResult(status = "error", message = "样例数据中未找到该食谱")
+        return DetailResult(
+            status = "ok",
+            recipeId = item.recipeId,
+            title = item.title,
+            desc = "预览模式未请求真实视频地址；安装 libxcf_core.so 后由 Rust 引擎解析。",
+            author = item.author,
+            coverImage = item.image?.url,
+        )
+    }
+
+    private fun httpGet(url: String): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("X-XCF-PDID", UUID.randomUUID().toString().uppercase())
+            .header("X-XCF-NETWORK", "2")
+            .header("carrier", "UNKNOWN")
+            .header("User-Agent", "okhttp/4.9.3")
+            .get()
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                return buildJsonObject {
+                    put("__error__", "HTTP ${response.code}")
+                    put("body", body)
+                }.toString()
+            }
+            return body
+        }
+    }
+}

@@ -1,0 +1,127 @@
+package io.xcf.shell.data
+
+import io.xcf.shell.data.db.CachedDetail
+import io.xcf.shell.data.db.CachedRecipe
+import io.xcf.shell.data.db.Favorite
+import io.xcf.shell.data.db.SearchHistory
+import io.xcf.shell.data.db.XcfDao
+import kotlinx.coroutines.flow.Flow
+
+class XcfRepository(
+    private val source: XcfDataSource,
+    private val dao: XcfDao,
+) {
+    val engine: String get() = source.engine
+    val nativeAvailable: Boolean get() = source.nativeAvailable
+
+    val recipes: Flow<List<CachedRecipe>> = dao.observeRecipes()
+    val favorites: Flow<List<Favorite>> = dao.observeFavorites()
+
+    fun isFavorite(id: String): Flow<Boolean> = dao.observeFavorite(id)
+
+    fun recentSearches(limit: Int = 8): Flow<List<SearchHistory>> = dao.recentSearches(limit)
+
+    suspend fun refresh(cursor: String = "", size: Int = 20): PageResult {
+        val result = source.recommend(cursor, size)
+        if (result.status.isNotEmpty() && result.status != "ok") {
+            throw IllegalStateException(result.message ?: result.status)
+        }
+
+        val offset = if (cursor.isEmpty()) 0 else dao.recipeCount()
+        if (cursor.isEmpty()) dao.clearRecipes()
+
+        val now = System.currentTimeMillis()
+        dao.upsertRecipes(
+            result.items.mapIndexed { index, item ->
+                CachedRecipe(
+                    id = item.recipeId ?: item.identification ?: "item-$offset-$index",
+                    title = item.title.orEmpty(),
+                    author = item.author?.name.orEmpty(),
+                    imageUrl = item.image?.url.orEmpty(),
+                    video = item.isVideo,
+                    sourceUrl = item.url.orEmpty(),
+                    collects = item.collects.orEmpty(),
+                    position = (offset + index).toLong(),
+                    fetchedAt = now,
+                )
+            },
+        )
+
+        return PageResult(result.cursorNext.orEmpty(), result.hasMore)
+    }
+
+    suspend fun detail(id: String, fallbackTitle: String, fallbackCover: String): DetailResult {
+        val cached = dao.detail(id)
+        val remote = try {
+            source.detail(id)
+        } catch (e: Exception) {
+            null
+        }
+
+        if (remote != null && remote.isOk()) {
+            dao.upsertDetail(
+                CachedDetail(
+                    id = id,
+                    title = remote.title.orEmpty(),
+                    desc = remote.desc.orEmpty(),
+                    author = remote.author?.name.orEmpty(),
+                    cover = remote.coverImage.orEmpty(),
+                    videoUrl = remote.videoUrl.orEmpty(),
+                    width = remote.videoWidth ?: 0,
+                    height = remote.videoHeight ?: 0,
+                    duration = remote.videoDuration ?: 0.0,
+                    savedAt = System.currentTimeMillis(),
+                ),
+            )
+            return remote
+        }
+
+        if (cached != null) {
+            return DetailResult(
+                status = "ok",
+                recipeId = cached.id,
+                title = cached.title.ifEmpty { fallbackTitle },
+                desc = cached.desc,
+                author = cached.author.takeIf { it.isNotEmpty() }?.let { Author(name = it) },
+                coverImage = cached.cover.ifEmpty { fallbackCover },
+                videoUrl = cached.videoUrl,
+                videoWidth = cached.width.takeIf { it > 0 },
+                videoHeight = cached.height.takeIf { it > 0 },
+                videoDuration = cached.duration.takeIf { it > 0.0 },
+                message = "离线缓存",
+            )
+        }
+
+        return remote ?: DetailResult(status = "error", message = "详情加载失败")
+    }
+
+    suspend fun toggleFavorite(id: String, title: String, author: String, imageUrl: String) {
+        if (dao.favoriteExists(id)) {
+            dao.removeFavorite(id)
+        } else {
+            dao.upsertFavorite(
+                Favorite(
+                    id = id,
+                    title = title,
+                    author = author,
+                    imageUrl = imageUrl,
+                    addedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    suspend fun removeFavorite(id: String) = dao.removeFavorite(id)
+
+    suspend fun rememberSearch(keyword: String) {
+        val value = keyword.trim()
+        if (value.isEmpty()) return
+        dao.upsertSearch(SearchHistory(keyword = value, usedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun clearCache() {
+        dao.clearRecipes()
+        dao.clearDetails()
+        dao.clearSearchHistory()
+    }
+}
