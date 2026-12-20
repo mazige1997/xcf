@@ -170,6 +170,12 @@ fn json_or_null(v: Option<&Value>) -> Value {
     v.cloned().unwrap_or(Value::Null)
 }
 
+/// 把 Option<&str> 转成 JSON 字符串或 null，供 as_str() 结果直接写入 json!。
+fn str_or_null(v: Option<&str>) -> Value {
+    v.map(|s| Value::String(s.to_string()))
+        .unwrap_or(Value::Null)
+}
+
 fn resolve_image(pattern: Option<&str>, w: u32, h: u32, fmt: &str) -> Value {
     match pattern {
         Some(p) if !p.is_empty() => Value::String(
@@ -486,7 +492,7 @@ pub fn parse_search(raw: &str) -> Result<Value, String> {
 
     let content = map_of(resp.get("content"));
     let mut items: Vec<Value> = Vec::new();
-    collect_search_nodes(&content, &mut items);
+    collect_search_nodes(&Value::Object(content.clone()), &mut items);
 
     let mut seen = std::collections::HashSet::new();
     items.retain(|item| {
@@ -562,12 +568,12 @@ pub fn parse_recipe_cells(raw: &str) -> Result<Value, String> {
             "title_2nd": json_or_null(cell.get("title_2nd")),
             "title_3rd": json_or_null(cell.get("title_3rd")),
             "label": json_or_null(cell.get("label")),
-            "url": json_or_null(url),
+            "url": str_or_null(url),
             "is_video_recipe": is_video,
             "n_collects": json_or_null(cell.get("n_collects")),
             "image": {
                 "url": resolve_image(pattern, 720, 720, "jpeg"),
-                "url_pattern": json_or_null(pattern),
+                "url_pattern": str_or_null(pattern),
                 "ident": json_or_null(image.get("ident"))
             },
             "author": {
