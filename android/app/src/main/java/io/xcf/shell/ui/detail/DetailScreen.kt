@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.VideoView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,12 +35,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -208,33 +213,21 @@ private fun DetailBody(
                     val videoUrl = current.videoUrl ?: current.videoUrlAlt
                     if (!videoUrl.isNullOrEmpty()) {
                         Spacer(Modifier.height(16.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(
-                                    text = "视频地址 · Rust 引擎解析",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = videoUrl,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                Row {
-                                    Button(onClick = onCopy) {
-                                        Text(if (copied) "已复制" else "复制地址")
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    OutlinedButton(onClick = onOpen) {
-                                        Text("浏览器打开")
-                                    }
-                                }
+                        Text(
+                            text = "视频教程 · Rust 引擎解析",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        key(videoUrl) { VideoPlayer(url = videoUrl) }
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            Button(onClick = onCopy) {
+                                Text(if (copied) "已复制" else "复制地址")
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = onOpen) {
+                                Text("浏览器打开")
                             }
                         }
                     }
@@ -260,6 +253,33 @@ private fun DetailBody(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VideoPlayer(url: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember { VideoView(context) }
+    DisposableEffect(url) {
+        onDispose { player.stopPlayback() }
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Black,
+        modifier = modifier.fillMaxWidth().height(240.dp),
+    ) {
+        AndroidView(
+            factory = {
+                player.apply {
+                    setVideoPath(url)
+                    setOnPreparedListener { mp ->
+                        mp.isLooping = true
+                        mp.start()
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(240.dp),
+        )
     }
 }
 

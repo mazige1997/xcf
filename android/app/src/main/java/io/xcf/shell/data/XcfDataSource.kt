@@ -51,6 +51,31 @@ class XcfDataSource(private val context: Context) {
         }
     }
 
+    suspend fun search(keyword: String, cursor: String = "", size: Int = 20): RecommendResult =
+        withContext(Dispatchers.IO) {
+            if (!nativeAvailable) {
+                val sample = readSample()
+                val kw = keyword.trim()
+                val matched = sample.items.filter { item ->
+                    val text = listOfNotNull(
+                        item.title, item.title2, item.title3, item.label,
+                        item.author?.name, item.recipeId,
+                    ).joinToString(" ")
+                    text.contains(kw, ignoreCase = true)
+                }
+                RecommendResult(
+                    status = "ok",
+                    count = matched.size,
+                    items = matched,
+                    hasMore = false,
+                )
+            } else {
+                val url = XcfCore.searchUrl(keyword, cursor, size)
+                val raw = httpGet(url)
+                json.decodeFromString<RecommendResult>(XcfCore.parseSearch(raw))
+            }
+        }
+
     private fun readSample(): RecommendResult {
         val text = context.assets.open("recommend_sample.json").bufferedReader().use { it.readText() }
         return json.decodeFromString<RecommendResult>(text)

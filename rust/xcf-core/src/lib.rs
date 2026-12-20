@@ -21,6 +21,7 @@ const SIGN_SALT: &str = "1111794526631159597";
 const BASE_URL: &str = "https://api.xiachufang.com/v2/";
 const RECOMMEND_EP: &str = "homepage/paged_waterfall_recommendations.json";
 const DETAIL_EP: &str = "recipe/detail.json";
+const SEARCH_EP: &str = "search/universal_search_v2.json";
 const VERSION_CODE: &str = "933";
 const OS_VERSION: &str = "13";
 const TIMEZONE: &str = "Asia/Shanghai";
@@ -117,6 +118,20 @@ pub fn detail_url(recipe_id: &str) -> String {
     p.insert("recipe_id".to_string(), recipe_id.to_string());
     p.insert("size".to_string(), "1".to_string());
     build_url(DETAIL_EP, p)
+}
+
+/// 食谱搜索（universal_search_v2）：关键词 q + cursor + size。
+/// 参数集参考 v8 客户端逆向，签名复用 api_sign（空值参数同样参与拼接）。
+pub fn search_url(keyword: &str, cursor: &str, size: i32) -> String {
+    let mut p = common_params();
+    p.insert("q".to_string(), keyword.to_string());
+    p.insert("cursor".to_string(), cursor.to_string());
+    p.insert("size".to_string(), size.to_string());
+    p.insert("via".to_string(), String::new());
+    p.insert("recipe_mode".to_string(), "simple".to_string());
+    p.insert("operator".to_string(), "and".to_string());
+    p.insert("search_type".to_string(), "1091".to_string());
+    build_url(SEARCH_EP, p)
 }
 
 fn json_or_null(v: Option<&Value>) -> Value {
@@ -280,6 +295,189 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
     }))
 }
 
+/// 从搜索响应的单个条目中尽力提取食谱字段。
+/// 搜索接口不同版本布局差异较大（content.object / recipe / 直接平铺），全部兼容。
+fn normalize_search_item(node: &Value) -> Value {
+    let mut obj = map_of(node.get("object"));
+    if obj.is_empty() {
+        obj = map_of(node.get("recipe"));
+    }
+    if obj.is_empty() {
+        obj = map_of(node.get("content"));
+    }
+    if obj.is_empty() {
+        obj = map_of(Some(node));
+    }
+    if obj.is_empty() {
+        return Value::Null;
+    }
+
+    let title = obj
+        .get("title_1st")
+        .or_else(|| obj.get("title"))
+        .or_else(|| obj.get("name"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let url = obj.get("url").and_then(Value::as_str);
+    let recipe_id = obj
+        .get("recipe_id")
+        .filter(|v| !v.is_null())
+        .cloned()
+        .unwrap_or_else(|| recipe_id_from_url(url));
+
+    let image_node = obj.get("image");
+    let image = match image_node.and_then(Value::as_str) {
+        Some(s) => json!({ "url": s, "url_pattern": Value::Null, "ident": Value::Null }),
+        None => {
+            let img = map_of(image_node);
+            let pattern = img.get("url_pattern").and_then(Value::as_str);
+            json!({
+                "url": resolve_image(pattern, 720, 720, "jpeg"),
+                "url_pattern": json_or_null(img.get("url_pattern")),
+                "ident": json_or_null(img.get("ident"))
+            })
+        }
+    };
+
+    let author_node = obj.get("author");
+    let author = match author_node.and_then(Value::as_str) {
+        Some(s) => {
+            json!({ "name": s, "user_id": Value::Null, "url": Value::Null, "image_url": Value::Null })
+        }
+        None => {
+            let a = map_of(author_node);
+            let img_pattern = a
+                .get("image")
+                .and_then(|v| v.get("url_pattern"))
+                .and_then(Value::as_str);
+            json!({
+                "name": json_or_null(a.get("name")),
+                "user_id": json_or_null(a.get("user_id")),
+                "url": json_or_null(a.get("url")),
+                "image_url": resolve_image(img_pattern, 132, 132, "jpeg")
+            })
+        }
+    };
+
+    let extra = map_of(obj.get("extra"));
+    let is_video = obj
+        .get("is_video_recipe")
+        .and_then(Value::as_bool)
+        .or_else(|| extra.get("is_video_recipe").and_then(Value::as_bool))
+        .unwrap_or(false);
+    let collects = obj
+        .get("n_collects")
+        .filter(|v| !v.is_null())
+        .cloned()
+        .unwrap_or_else(|| json_or_null(extra.get("n_collects")));
+
+    json!({
+        "identification": json_or_null(obj.get("identification")),
+        "title_1st": title,
+        "title_2nd": json_or_null(obj.get("title_2nd")),
+        "title_3rd": json_or_null(obj.get("title_3rd")),
+        "label": json_or_null(obj.get("label")),
+        "url": json_or_null(obj.get("url")),
+        "is_video_recipe": is_video,
+        "n_collects": collects,
+        "image": image,
+        "author": author,
+        "recipe_id": recipe_id
+    })
+}
+
+/// 解析搜索响应，复用推荐流的结构（RecommendResult），让上层无需区分来源。
+/// 通过 node["content"] 递归收集候选食谱节点，兼容 universal_search 的多种布局。
+fn collect_search_nodes(value: &Value, out: &mut Vec<Value>) {
+    match value {
+        Value::Array(arr) => {
+            for item in arr {
+                collect_search_nodes(item, out);
+            }
+        }
+        Value::Object(map) => {
+            let kind = map.get("kind").and_then(Value::as_i64).unwrap_or(0);
+            let is_ad = map.get("is_ad").and_then(Value::as_bool).unwrap_or(false);
+            let has_recipe_hint = map.contains_key("title_1st")
+                || map.contains_key("recipe_id")
+                || map
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .map(|u| u.contains("/recipe/"))
+                    .unwrap_or(false)
+                || (kind >= 1000 && kind != 1123 && map.contains_key("object"));
+
+            if has_recipe_hint && !is_ad {
+                let normalized = normalize_search_item(value);
+                if !normalized.is_null() {
+                    out.push(normalized);
+                    return;
+                }
+            }
+            for key in [
+                "content",
+                "object",
+                "recipe",
+                "recipes",
+                "items",
+                "multiplex_cells",
+                "recommendation_cell",
+            ] {
+                if let Some(child) = map.get(key) {
+                    collect_search_nodes(child, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn parse_search(raw: &str) -> Result<Value, String> {
+    let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if resp.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({
+            "status": json_or_null(resp.get("status")),
+            "raw": resp
+        }));
+    }
+
+    let content = map_of(resp.get("content"));
+    let mut items: Vec<Value> = Vec::new();
+    collect_search_nodes(&content, &mut items);
+
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|item| {
+        let key = item
+            .get("recipe_id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| item.get("url").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| item.to_string());
+        seen.insert(key)
+    });
+
+    let video_count = items
+        .iter()
+        .filter(|i| {
+            i.get("is_video_recipe")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .count();
+    let cursor = map_of(content.get("cursor"));
+
+    Ok(json!({
+        "status": "ok",
+        "count": items.len(),
+        "video_count": video_count,
+        "items": items,
+        "cursor_next": json_or_null(cursor.get("next")),
+        "has_more": cursor.get("has_next").and_then(Value::as_bool)
+            .or_else(|| content.get("has_more").and_then(Value::as_bool))
+            .unwrap_or(false)
+    }))
+}
+
 // ------------------------------- JNI 桥接 -------------------------------
 
 fn jstring_to_string(env: &mut JNIEnv, s: &JString) -> String {
@@ -318,6 +516,19 @@ pub extern "system" fn Java_io_xcf_rust_XcfCore_detailUrl<'local>(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_searchUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    keyword: JString<'local>,
+    cursor: JString<'local>,
+    size: jint,
+) -> jstring {
+    let k = jstring_to_string(&mut env, &keyword);
+    let c = jstring_to_string(&mut env, &cursor);
+    string_to_jstring(&mut env, search_url(&k, &c, size))
+}
+
+#[no_mangle]
 pub extern "system" fn Java_io_xcf_rust_XcfCore_parseRecommend<'local>(
     mut env: JNIEnv<'local>,
     _thiz: JObject<'local>,
@@ -339,6 +550,20 @@ pub extern "system" fn Java_io_xcf_rust_XcfCore_parseDetail<'local>(
 ) -> jstring {
     let input = jstring_to_string(&mut env, &raw);
     let out = match parse_detail(&input) {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"status": "error", "message": e}).to_string(),
+    };
+    string_to_jstring(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_parseSearch<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let input = jstring_to_string(&mut env, &raw);
+    let out = match parse_search(&input) {
         Ok(v) => v.to_string(),
         Err(e) => json!({"status": "error", "message": e}).to_string(),
     };
@@ -387,5 +612,41 @@ mod tests {
     fn urlencode_matches_python_quote_plus() {
         assert_eq!(urlencode("Asia/Shanghai"), "Asia%2FShanghai");
         assert_eq!(urlencode("a b+c"), "a+b%2Bc");
+    }
+
+    #[test]
+    fn search_url_contains_keyword_cursor_and_sign() {
+        let url = search_url("排骨", "", 20);
+        assert!(url.contains(SEARCH_EP), "应使用搜索端点");
+        assert!(url.contains("q="), "应带关键词参数 q");
+        assert!(url.contains("cursor="), "应带 cursor");
+        assert!(url.contains("api_sign="));
+    }
+
+    #[test]
+    fn parse_search_reads_universal_search_layout() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{
+                "count":2,
+                "content":[
+                    {"content":{"kind":1001,"is_ad":false,"object":{
+                        "title_1st":"糖醋排骨","url":"https://www.xiachufang.com/recipe/107529532/",
+                        "image":{"url_pattern":"https://img/{width}w_{height}h.{format}"},
+                        "author":{"name":"厨师"},"is_video_recipe":true
+                    }}},
+                    {"content":{"kind":1123,"is_ad":true,"object":{"title_1st":"广告","url":""}}}
+                ],
+                "cursor":{"has_next":true,"next":"cursor-2"}
+            }
+        }"#;
+        let parsed = parse_search(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["count"], 1, "广告条目应被过滤");
+        assert_eq!(parsed["items"][0]["title_1st"], "糖醋排骨");
+        assert_eq!(parsed["items"][0]["recipe_id"], "107529532");
+        assert_eq!(parsed["items"][0]["is_video_recipe"], true);
+        assert_eq!(parsed["cursor_next"], "cursor-2");
+        assert_eq!(parsed["has_more"], true);
     }
 }

@@ -6,6 +6,9 @@ import io.xcf.shell.data.db.Favorite
 import io.xcf.shell.data.db.SearchHistory
 import io.xcf.shell.data.db.XcfDao
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class XcfRepository(
     private val source: XcfDataSource,
@@ -16,6 +19,14 @@ class XcfRepository(
 
     val recipes: Flow<List<CachedRecipe>> = dao.observeRecipes()
     val favorites: Flow<List<Favorite>> = dao.observeFavorites()
+
+    private val _searchResults = MutableStateFlow<List<CachedRecipe>>(emptyList())
+    val searchResults: StateFlow<List<CachedRecipe>> = _searchResults.asStateFlow()
+
+    private val _searching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = _searching.asStateFlow()
+
+    val searchEngineMode: String get() = if (source.nativeAvailable) "Rust 服务端搜索" else "本地样例搜索"
 
     fun isFavorite(id: String): Flow<Boolean> = dao.observeFavorite(id)
 
@@ -50,6 +61,38 @@ class XcfRepository(
         return PageResult(result.cursorNext.orEmpty(), result.hasMore)
     }
 
+    suspend fun search(keyword: String): Int {
+        val result = source.search(keyword)
+        if (result.status.isNotEmpty() && result.status != "ok") {
+            throw IllegalStateException(result.message ?: result.status)
+        }
+        val now = System.currentTimeMillis()
+        _searching.value = false
+        _searchResults.value = result.items.mapIndexed { index, item ->
+            CachedRecipe(
+                id = item.recipeId ?: item.identification ?: "search-$index",
+                title = item.title.orEmpty(),
+                author = item.author?.name.orEmpty(),
+                imageUrl = item.image?.url.orEmpty(),
+                video = item.isVideo,
+                sourceUrl = item.url.orEmpty(),
+                collects = item.collects.orEmpty(),
+                position = index.toLong(),
+                fetchedAt = now,
+            )
+        }
+        return _searchResults.value.size
+    }
+
+    fun beginSearch() {
+        _searching.value = true
+    }
+
+    fun clearSearch() {
+        _searching.value = false
+        _searchResults.value = emptyList()
+    }
+
     suspend fun detail(id: String, fallbackTitle: String, fallbackCover: String): DetailResult {
         val cached = dao.detail(id)
         val remote = try {
@@ -66,7 +109,7 @@ class XcfRepository(
                     desc = remote.desc.orEmpty(),
                     author = remote.author?.name.orEmpty(),
                     cover = remote.coverImage.orEmpty(),
-                    videoUrl = remote.videoUrl.orEmpty(),
+                    videoUrl = remote.videoUrl.orEmpty().ifEmpty { remote.videoUrlAlt.orEmpty() },
                     width = remote.videoWidth ?: 0,
                     height = remote.videoHeight ?: 0,
                     duration = remote.videoDuration ?: 0.0,

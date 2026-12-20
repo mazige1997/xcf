@@ -73,6 +73,8 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     val query by viewModel.query.collectAsState()
     val recipes by viewModel.recipes.collectAsState(initial = emptyList())
+    val searchResults by viewModel.searchResults.collectAsState(initial = emptyList())
+    val searching by viewModel.searching.collectAsState(initial = false)
     val history by viewModel.recentSearches.collectAsState(initial = emptyList())
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -82,13 +84,20 @@ fun HomeScreen(
     val windowSizeClass = calculateWindowSizeClass(activity)
     val twoPane = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
 
-    val filtered = remember(recipes, query, tab) {
-        recipes.filter { recipe ->
+    val filtered = remember(recipes, searchResults, searching, query, tab) {
+        val keyword = query.trim()
+        val source = if (keyword.isNotEmpty() && searchResults.isNotEmpty()) searchResults else recipes
+        source.filter { recipe ->
             val matchesTab = tab != 1 || recipe.video
-            val keyword = query.trim()
-            val matchesQuery = keyword.isEmpty() ||
-                recipe.title.contains(keyword, ignoreCase = true) ||
-                recipe.author.contains(keyword, ignoreCase = true)
+            val matchesQuery = if (keyword.isNotEmpty() && searchResults.isNotEmpty()) {
+                true
+            } else {
+                keyword.isEmpty() ||
+                    recipe.title.contains(keyword, ignoreCase = true) ||
+                    recipe.author.contains(keyword, ignoreCase = true) ||
+                    recipe.sourceUrl.contains(keyword, ignoreCase = true) ||
+                    recipe.id.contains(keyword, ignoreCase = true)
+            }
             matchesTab && matchesQuery
         }
     }
@@ -101,6 +110,7 @@ fun HomeScreen(
             query = query,
             history = history,
             filtered = filtered,
+            searching = searching,
             tab = tab,
             onTabChange = { tab = it },
             onQueryChange = viewModel::setQuery,
@@ -146,6 +156,7 @@ private fun Feed(
     query: String,
     history: List<SearchHistory>,
     filtered: List<CachedRecipe>,
+    searching: Boolean,
     tab: Int,
     onTabChange: (Int) -> Unit,
     onQueryChange: (String) -> Unit,
@@ -232,17 +243,17 @@ private fun Feed(
                 )
             }
 
-            if (uiState.refreshing && filtered.isEmpty()) {
+            if ((uiState.refreshing || searching) && filtered.isEmpty()) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
 
-            if (!uiState.refreshing && filtered.isEmpty() && uiState.error == null) {
+            if (!uiState.refreshing && !searching && filtered.isEmpty() && uiState.error == null) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(120.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "暂无推荐内容",
+                        text = if (query.trim().isEmpty()) "暂无推荐内容" else "未找到相关食谱",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -277,6 +288,8 @@ private fun Feed(
                     ) {
                         Text(
                             text = when {
+                                searching -> "搜索中…"
+                                query.trim().isNotEmpty() && filtered.isNotEmpty() -> "共找到 ${filtered.size} 个结果"
                                 uiState.loading -> "加载中…"
                                 uiState.hasMore -> "加载更多"
                                 else -> "没有更多了"

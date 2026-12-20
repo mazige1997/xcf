@@ -25,6 +25,8 @@ class HomeViewModel(private val repository: XcfRepository) : ViewModel() {
     val query: StateFlow<String> = _query.asStateFlow()
 
     val recipes = repository.recipes
+    val searchResults = repository.searchResults
+    val searching = repository.searching
     val recentSearches = repository.recentSearches()
 
     init {
@@ -56,11 +58,20 @@ class HomeViewModel(private val repository: XcfRepository) : ViewModel() {
 
     fun setQuery(value: String) {
         _query.value = value
+        if (value.trim().isEmpty()) repository.clearSearch()
     }
 
     fun commitSearch() {
+        val keyword = _query.value.trim()
+        if (keyword.isEmpty()) {
+            repository.clearSearch()
+            return
+        }
         viewModelScope.launch {
-            repository.rememberSearch(_query.value)
+            repository.beginSearch()
+            runCatching { repository.search(keyword) }
+                .onSuccess { repository.rememberSearch(keyword) }
+                .onFailure { e -> _uiState.update { it.copy(error = e.message ?: "搜索失败") } }
         }
     }
 }

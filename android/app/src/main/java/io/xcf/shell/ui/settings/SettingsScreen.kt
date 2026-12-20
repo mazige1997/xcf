@@ -110,6 +110,16 @@ fun SettingsScreen(
                 "数据接口",
                 if (viewModel.nativeAvailable) "Rust 签名 + 解析" else "内置样例（预览模式）",
             )
+            InfoRow(
+                "引擎能力",
+                "推荐流 · 食谱详情 · 关键词搜索 · 视频解析（4 个端点）",
+            )
+            Text(
+                text = "搜索走服务端 universal_search 接口，由 Rust 签名并解析；" +
+                    "无 so 时自动回退到样例数据本地搜索。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             SectionTitle("数据")
             Button(onClick = { confirmClear = true }) {
