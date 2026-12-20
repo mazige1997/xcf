@@ -5,6 +5,8 @@ import io.xcf.shell.data.db.CachedRecipe
 import io.xcf.shell.data.db.Favorite
 import io.xcf.shell.data.db.SearchHistory
 import io.xcf.shell.data.db.XcfDao
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +16,8 @@ class XcfRepository(
     private val source: XcfDataSource,
     private val dao: XcfDao,
 ) {
+    private val cacheJson = Json { ignoreUnknownKeys = true }
+
     val engine: String get() = source.engine
     val nativeAvailable: Boolean get() = source.nativeAvailable
 
@@ -114,6 +118,10 @@ class XcfRepository(
                     height = remote.videoHeight ?: 0,
                     duration = remote.videoDuration ?: 0.0,
                     savedAt = System.currentTimeMillis(),
+                    ingredientsJson = runCatching { cacheJson.encodeToString(remote.ingredients) }.getOrDefault("[]"),
+                    instructionsJson = runCatching { cacheJson.encodeToString(remote.instructions) }.getOrDefault("[]"),
+                    tips = remote.tips.orEmpty(),
+                    score = remote.score.orEmpty(),
                 ),
             )
             return remote
@@ -131,6 +139,14 @@ class XcfRepository(
                 videoWidth = cached.width.takeIf { it > 0 },
                 videoHeight = cached.height.takeIf { it > 0 },
                 videoDuration = cached.duration.takeIf { it > 0.0 },
+                ingredients = runCatching {
+                    cacheJson.decodeFromString<List<Ingredient>>(cached.ingredientsJson)
+                }.getOrDefault(emptyList()),
+                instructions = runCatching {
+                    cacheJson.decodeFromString<List<CookingStep>>(cached.instructionsJson)
+                }.getOrDefault(emptyList()),
+                tips = cached.tips.ifEmpty { null },
+                score = cached.score.ifEmpty { null },
                 message = "离线缓存",
             )
         }

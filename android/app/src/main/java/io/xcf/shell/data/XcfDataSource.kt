@@ -122,6 +122,19 @@ class XcfDataSource(private val context: Context) {
             desc = "预览模式未请求真实视频地址；安装 libxcf_core.so 后由 Rust 引擎解析。",
             author = item.author,
             coverImage = item.image?.url,
+            ingredients = listOf(
+                Ingredient(name = "主料", amount = "适量", cat = "M"),
+                Ingredient(name = "调味料", amount = "少许", cat = "M"),
+            ),
+            instructions = listOf(
+                CookingStep(
+                    step = "1",
+                    text = "这是预览模式的示例步骤。安装 libxcf_core.so 后，Rust 引擎会解析真实的图文步骤与配图。",
+                    imageUrl = item.image?.url,
+                ),
+                CookingStep(step = "2", text = "准备好食材，按照步骤操作即可完成。"),
+            ),
+            tips = "预览模式提示：真实食材、步骤和视频需安装原生引擎后加载。",
         )
     }
 

@@ -289,6 +289,68 @@ pub fn parse_recommend(raw: &str) -> Result<Value, String> {
     }))
 }
 
+/// 从 cell 中取出真正的载荷：接口常见 `{"ingredient": {...}}` / `{"instruction": {...}}`
+/// 包装，也兼容直接平铺的字段。
+fn unwrap_cell<'a>(cell: &'a Value, key: &str) -> &'a Value {
+    cell.get(key).filter(|v| v.is_object()).unwrap_or(cell)
+}
+
+/// 解析食材列表：content.recipe.ingredients[] -> [{ name, amount, cat }]。
+/// 接口用 "-" 作为占位项，过滤掉空名称/占位项。
+fn parse_ingredients(recipe: &Map<String, Value>) -> Value {
+    let mut items = Vec::new();
+    if let Some(arr) = recipe.get("ingredients").and_then(Value::as_array) {
+        for cell in arr {
+            let obj = unwrap_cell(cell, "ingredient");
+            let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            if name.is_empty() || name == "-" {
+                continue;
+            }
+            items.push(json!({
+                "name": name,
+                "amount": str_or_null(obj.get("amount").and_then(Value::as_str)),
+                "cat": str_or_null(obj.get("cat").and_then(Value::as_str)),
+            }));
+        }
+    }
+    Value::Array(items)
+}
+
+/// 解析图文步骤：content.recipe.instructions[] -> [{ step, text, image_url }]。
+/// 步骤图优先用 image.url_pattern 解析到 800 宽，其次 photo800 / url 直链。
+fn parse_instructions(recipe: &Map<String, Value>) -> Value {
+    let mut items = Vec::new();
+    if let Some(arr) = recipe.get("instructions").and_then(Value::as_array) {
+        for cell in arr {
+            let obj = unwrap_cell(cell, "instruction");
+            let text = obj.get("text").and_then(Value::as_str).unwrap_or("");
+            let step = obj
+                .get("step")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| (items.len() + 1).to_string());
+            let image = map_of(obj.get("image"));
+            let pattern = image.get("url_pattern").and_then(Value::as_str);
+            let image_url = resolve_image(pattern, 800, 800, "jpeg");
+            let image_url = if image_url.is_null() {
+                str_or_null(
+                    obj.get("photo800")
+                        .and_then(Value::as_str)
+                        .or_else(|| obj.get("url").and_then(Value::as_str)),
+                )
+            } else {
+                image_url
+            };
+            items.push(json!({
+                "step": step,
+                "text": text,
+                "image_url": image_url,
+            }));
+        }
+    }
+    Value::Array(items)
+}
+
 /// 解析食谱详情，重点取 cover_micro_video.url（video.video_url 常为空）
 pub fn parse_detail(raw: &str) -> Result<Value, String> {
     let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
@@ -313,6 +375,34 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
         .get("image")
         .and_then(|v| v.get("url_pattern"))
         .and_then(Value::as_str);
+    let stats = map_of(recipe.get("stats"));
+    let tips = recipe
+        .get("tips")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty() && s.trim() != "-")
+        .map(str::to_string)
+        .unwrap_or_default();
+    let score = recipe
+        .get("score")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_default();
+    let labels: Vec<Value> = recipe
+        .get("labels")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|c| {
+                    unwrap_cell(c, "label")
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(|s| Value::String(s.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
 
     Ok(json!({
         "recipe_id": json_or_null(recipe.get("id")),
@@ -329,7 +419,15 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
         "video_width": json_or_null(cover.get("width")),
         "video_height": json_or_null(cover.get("height")),
         "video_duration": json_or_null(cover.get("duration")),
-        "video_url_alt": json_or_null(video.get("video_url"))
+        "video_url_alt": json_or_null(video.get("video_url")),
+        "ingredients": parse_ingredients(&recipe),
+        "instructions": parse_instructions(&recipe),
+        "tips": tips,
+        "score": score,
+        "labels": labels,
+        "n_cooked": json_or_null(stats.get("n_cooked")),
+        "n_collects": json_or_null(stats.get("n_collects")),
+        "n_comments": json_or_null(stats.get("n_comments")),
     }))
 }
 
@@ -893,6 +991,50 @@ mod tests {
         assert!(!url.contains("cursor"), "详情路径带 cursor 会导致 1011");
         assert!(url.contains("recipe_id=107750614"));
         assert!(url.contains("api_sign="));
+    }
+
+    #[test]
+    fn parse_detail_reads_ingredients_and_instructions() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{"recipe":{
+                "id":"107013046","name":"糖醋排骨","desc":"美味","tips":"小火炒糖色",
+                "score":"7.7",
+                "author":{"name":"厨师","id":"1"},
+                "image":{"url_pattern":"https://img/{width}w_{height}h.{format}"},
+                "cover_micro_video":{"url":"https://video.mp4","width":1080,"height":1920,"duration":42.5},
+                "stats":{"n_cooked":"615","n_collects":"29.3万","n_comments":"0"},
+                "labels":[{"label":{"text":"高分菜谱"}}],
+                "ingredients":[
+                    {"ingredient":{"name":"排骨","amount":"4根精排","cat":"M"}},
+                    {"ingredient":{"name":"-","amount":"-","cat":"M"}}
+                ],
+                "instructions":[
+                    {"instruction":{"step":"0","text":"焯水","image":{"url_pattern":"https://i2.chuimg.com/s{width}_{height}.{format}"},"photo800":"https://photo800.jpg"}},
+                    {"instruction":{"step":"1","text":"收汁","url":"https://step2.jpg"}}
+                ]
+            }}
+        }"#;
+        let parsed = parse_detail(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["recipe_id"], "107013046");
+        assert_eq!(parsed["tips"], "小火炒糖色");
+        assert_eq!(parsed["score"], "7.7");
+        assert_eq!(
+            parsed["ingredients"].as_array().unwrap().len(),
+            1,
+            "占位食材应过滤"
+        );
+        assert_eq!(parsed["ingredients"][0]["name"], "排骨");
+        assert_eq!(parsed["ingredients"][0]["amount"], "4根精排");
+        let steps = parsed["instructions"].as_array().unwrap();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0]["step"], "0");
+        assert_eq!(steps[0]["text"], "焯水");
+        assert_eq!(steps[0]["image_url"], "https://i2.chuimg.com/s800_800.jpeg");
+        assert_eq!(steps[1]["image_url"], "https://step2.jpg");
+        assert_eq!(parsed["labels"][0], "高分菜谱");
+        assert_eq!(parsed["n_cooked"], "615");
     }
 
     #[test]

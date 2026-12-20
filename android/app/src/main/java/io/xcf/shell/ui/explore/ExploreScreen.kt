@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,7 +58,6 @@ import io.xcf.shell.ui.components.RecipeCard
 fun ExploreScreen(
     factory: ViewModelProvider.Factory,
     onOpenDetail: (String, String, String) -> Unit,
-    onBack: () -> Unit,
 ) {
     val viewModel: ExploreViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsState()
@@ -83,14 +81,6 @@ fun ExploreScreen(
         topBar = {
             TopAppBar(
                 title = { Text("探索 · 更多接口") },
-                navigationIcon = {
-                    androidx.compose.material3.IconButton(onClick = onBack) {
-                        androidx.compose.material3.Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                        )
-                    }
-                },
             )
         },
     ) { padding ->

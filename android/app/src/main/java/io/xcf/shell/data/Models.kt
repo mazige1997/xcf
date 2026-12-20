@@ -126,6 +126,21 @@ data class ThemeResult(
 )
 
 @Serializable
+data class Ingredient(
+    val name: String? = null,
+    val amount: String? = null,
+    val cat: String? = null,
+)
+
+@Serializable
+data class CookingStep(
+    val step: String? = null,
+    val text: String? = null,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+)
+
+@Serializable
 data class DetailResult(
     val status: String? = null,
     @Serializable(with = LooseTextSerializer::class)
@@ -148,6 +163,20 @@ data class DetailResult(
     val videoDuration: Double? = null,
     @SerialName("video_url_alt")
     val videoUrlAlt: String? = null,
+    val ingredients: List<Ingredient> = emptyList(),
+    val instructions: List<CookingStep> = emptyList(),
+    val tips: String? = null,
+    val score: String? = null,
+    val labels: List<String> = emptyList(),
+    @SerialName("n_cooked")
+    @Serializable(with = LooseTextSerializer::class)
+    val nCooked: String? = null,
+    @SerialName("n_collects")
+    @Serializable(with = LooseTextSerializer::class)
+    val nCollects: String? = null,
+    @SerialName("n_comments")
+    @Serializable(with = LooseTextSerializer::class)
+    val nComments: String? = null,
     val message: String? = null,
 )
 

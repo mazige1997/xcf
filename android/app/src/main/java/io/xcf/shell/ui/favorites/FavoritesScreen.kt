@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -41,7 +40,6 @@ import coil.compose.AsyncImage
 fun FavoritesScreen(
     factory: ViewModelProvider.Factory,
     onOpenDetail: (String, String, String) -> Unit,
-    onBack: () -> Unit,
 ) {
     val viewModel: FavoritesViewModel = viewModel(factory = factory)
     val favorites by viewModel.favorites.collectAsState(initial = emptyList())
@@ -50,11 +48,6 @@ fun FavoritesScreen(
         topBar = {
             TopAppBar(
                 title = { Text("我的收藏") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
             )
         },
     ) { padding ->

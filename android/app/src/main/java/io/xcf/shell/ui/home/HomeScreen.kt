@@ -22,10 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,9 +64,6 @@ import io.xcf.shell.ui.detail.DetailScreen
 fun HomeScreen(
     factory: ViewModelProvider.Factory,
     onOpenDetail: (String, String, String) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenExplore: () -> Unit,
 ) {
     val viewModel: HomeViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsState()
@@ -126,9 +120,6 @@ fun HomeScreen(
                     onOpenDetail(recipe.id, recipe.title, recipe.imageUrl)
                 }
             },
-            onOpenSettings = onOpenSettings,
-            onOpenFavorites = onOpenFavorites,
-            onOpenExplore = onOpenExplore,
         )
     }
 
@@ -167,9 +158,6 @@ private fun Feed(
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpen: (CachedRecipe) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -178,17 +166,8 @@ private fun Feed(
             TopAppBar(
                 title = { Text("下厨房 · 推荐") },
                 actions = {
-                    IconButton(onClick = onOpenExplore) {
-                        Icon(Icons.Filled.Explore, contentDescription = "探索")
-                    }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Filled.Refresh, contentDescription = "刷新")
-                    }
-                    IconButton(onClick = onOpenFavorites) {
-                        Icon(Icons.Filled.Favorite, contentDescription = "收藏")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "设置")
                     }
                 },
             )

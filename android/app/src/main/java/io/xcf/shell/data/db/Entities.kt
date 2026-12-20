@@ -43,4 +43,8 @@ data class CachedDetail(
     val height: Int,
     val duration: Double,
     val savedAt: Long,
+    val ingredientsJson: String = "",
+    val instructionsJson: String = "",
+    val tips: String = "",
+    val score: String = "",
 )

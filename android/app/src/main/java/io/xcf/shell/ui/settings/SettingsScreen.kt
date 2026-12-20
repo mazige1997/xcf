@@ -42,7 +42,7 @@ import io.xcf.shell.util.JankMonitor
 @Composable
 fun SettingsScreen(
     factory: ViewModelProvider.Factory,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = factory)
     val themeMode by viewModel.themeMode.collectAsState()
@@ -56,8 +56,10 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text("设置") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                        }
                     }
                 },
             )

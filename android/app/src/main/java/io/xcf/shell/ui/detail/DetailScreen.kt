@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,8 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -40,7 +43,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Modifier
@@ -48,10 +53,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import io.xcf.shell.data.CookingStep
 import io.xcf.shell.data.DetailResult
+import io.xcf.shell.data.Ingredient
 import io.xcf.shell.data.isOk
 
 @Composable
@@ -153,6 +162,7 @@ private fun DetailBody(
     onCopy: () -> Unit,
     onOpen: () -> Unit,
 ) {
+    var fullscreenUrl by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()),
     ) {
@@ -219,7 +229,14 @@ private fun DetailBody(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
-                        key(videoUrl) { VideoPlayer(url = videoUrl) }
+                        key(videoUrl) {
+                            VideoPlayer(
+                                url = videoUrl,
+                                videoWidth = current.videoWidth,
+                                videoHeight = current.videoHeight,
+                                onFullscreen = { fullscreenUrl = it },
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row {
                             Button(onClick = onCopy) {
@@ -245,41 +262,255 @@ private fun DetailBody(
                                 InfoRow("分辨率", "${current.videoWidth} × ${current.videoHeight}")
                             }
                             InfoRow("简介", current.desc ?: "暂无简介")
+                            if (!current.score.isNullOrEmpty()) {
+                                InfoRow("评分", current.score)
+                            }
+                            if (current.nCooked != null || current.nCollects != null) {
+                                InfoRow(
+                                    "做过 / 收藏",
+                                    listOfNotNull(current.nCooked, current.nCollects).joinToString(" / "),
+                                )
+                            }
+                            if (current.labels.isNotEmpty()) {
+                                InfoRow("标签", current.labels.joinToString("、"))
+                            }
                             if (!current.message.isNullOrEmpty()) {
                                 InfoRow("备注", current.message)
                             }
+                        }
+                    }
+
+                    if (current.ingredients.isNotEmpty()) {
+                        Spacer(Modifier.height(20.dp))
+                        SectionTitle("食材清单")
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                current.ingredients.forEach { ingredient ->
+                                    IngredientRow(ingredient)
+                                }
+                            }
+                        }
+                    }
+
+                    if (!current.tips.isNullOrEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        SectionTitle("小贴士")
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = current.tips,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(14.dp),
+                            )
+                        }
+                    }
+
+                    if (current.instructions.isNotEmpty()) {
+                        Spacer(Modifier.height(20.dp))
+                        SectionTitle("做法步骤（${current.instructions.size}）")
+                        Spacer(Modifier.height(8.dp))
+                        current.instructions.forEach { step ->
+                            StepCard(step = step)
+                            Spacer(Modifier.height(12.dp))
                         }
                     }
                 }
             }
         }
     }
+
+    val activeFullscreenUrl = fullscreenUrl
+    if (!activeFullscreenUrl.isNullOrEmpty()) {
+        FullscreenVideoDialog(url = activeFullscreenUrl) { fullscreenUrl = null }
+    }
 }
 
 @Composable
-private fun VideoPlayer(url: String, modifier: Modifier = Modifier) {
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun IngredientRow(ingredient: Ingredient) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = ingredient.name.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = ingredient.amount.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StepCard(step: CookingStep) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(28.dp).height(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = step.step.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "步骤 ${step.step.orEmpty()}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!step.text.isNullOrEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(text = step.text, style = MaterialTheme.typography.bodyMedium)
+            }
+            val imageUrl = step.imageUrl
+            if (!imageUrl.isNullOrEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = "步骤 ${step.step.orEmpty()} 配图",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPlayer(
+    url: String,
+    videoWidth: Int?,
+    videoHeight: Int?,
+    onFullscreen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
-    val player = remember { VideoView(context) }
+    val player = remember(url) { VideoView(context) }
     DisposableEffect(url) {
         onDispose { player.stopPlayback() }
     }
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color.Black,
-        modifier = modifier.fillMaxWidth().height(240.dp),
-    ) {
-        AndroidView(
-            factory = {
-                player.apply {
-                    setVideoPath(url)
-                    setOnPreparedListener { mp ->
-                        mp.isLooping = true
-                        mp.start()
+
+    // 竖屏视频按视频宽高比计算高度并限制在合理区间，避免被压扁/裁剪；
+    // 横屏或未知尺寸用固定 16:9 高度。
+    val ratio = if (videoWidth != null && videoHeight != null && videoWidth > 0 && videoHeight > 0) {
+        videoHeight.toFloat() / videoWidth
+    } else {
+        0.5625f
+    }
+    val playerHeight = (240.dp.value * ratio.coerceIn(0.5625f, 1.9f)).dp
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.Black,
+            modifier = Modifier.fillMaxWidth().height(playerHeight),
+        ) {
+            AndroidView(
+                factory = {
+                    player.apply {
+                        setVideoPath(url)
+                        setOnPreparedListener { mp ->
+                            mp.isLooping = true
+                            mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+                            mp.start()
+                        }
                     }
+                },
+                modifier = Modifier.fillMaxWidth().height(playerHeight),
+            )
+        }
+        IconButton(
+            onClick = { onFullscreen(url) },
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
+                Icon(
+                    imageVector = Icons.Filled.Fullscreen,
+                    contentDescription = "全屏播放",
+                    tint = Color.White,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenVideoDialog(url: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        val player = remember(url) { VideoView(context) }
+        DisposableEffect(url) {
+            onDispose { player.stopPlayback() }
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = {
+                    player.apply {
+                        setVideoPath(url)
+                        setOnPreparedListener { mp ->
+                            mp.isLooping = true
+                            mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+                            mp.start()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+            ) {
+                Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "退出全屏",
+                        tint = Color.White,
+                        modifier = Modifier.padding(8.dp),
+                    )
                 }
-            },
-            modifier = Modifier.fillMaxWidth().height(240.dp),
-        )
+            }
+        }
     }
 }
 
