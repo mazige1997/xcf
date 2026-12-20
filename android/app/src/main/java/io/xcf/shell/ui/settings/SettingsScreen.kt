@@ -112,11 +112,12 @@ fun SettingsScreen(
             )
             InfoRow(
                 "引擎能力",
-                "推荐流 · 食谱详情 · 关键词搜索 · 视频解析（4 个端点）",
+                "推荐流 · 详情 · 按食材搜索 · 榜单 · 分类 · 主题 · 视频解析（9 个端点）",
             )
             Text(
-                text = "搜索走服务端 universal_search 接口，由 Rust 签名并解析；" +
-                    "无 so 时自动回退到样例数据本地搜索。",
+                text = "全部接口由 Rust 引擎签名并解析：推荐流、详情、按食材搜索（get_recipes_by_ings）、" +
+                    "榜单列表与榜单食谱、分类食谱、三餐主题、视频地址解析。" +
+                    "从首页右上角「探索」进入；无 so 时自动回退到样例数据。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

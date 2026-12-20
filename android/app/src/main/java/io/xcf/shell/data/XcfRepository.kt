@@ -162,6 +162,19 @@ class XcfRepository(
         dao.upsertSearch(SearchHistory(keyword = value, usedAt = System.currentTimeMillis()))
     }
 
+    suspend fun exploreRankingRecipes(rankingListId: String): List<RecommendItem> =
+        source.rankingRecipes(rankingListId).items
+
+    suspend fun exploreRankings(): List<Ranking> = source.allRankings().items
+
+    suspend fun exploreCategory(name: String): List<RecommendItem> =
+        source.categoryRecipes(name).items
+
+    suspend fun exploreIngredients(keyword: String): List<RecommendItem> =
+        source.search(keyword).items
+
+    suspend fun exploreThemes(): List<ThemeItem> = source.themes().items
+
     suspend fun clearCache() {
         dao.clearRecipes()
         dao.clearDetails()

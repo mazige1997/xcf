@@ -17,3 +17,6 @@ data object SettingsRoute
 
 @Serializable
 data object FavoritesRoute
+
+@Serializable
+data object ExploreRoute

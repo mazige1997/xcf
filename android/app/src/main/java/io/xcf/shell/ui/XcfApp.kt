@@ -12,6 +12,7 @@ import androidx.navigation.toRoute
 import io.xcf.shell.data.AppContainer
 import io.xcf.shell.data.ThemeMode
 import io.xcf.shell.ui.detail.DetailScreen
+import io.xcf.shell.ui.explore.ExploreScreen
 import io.xcf.shell.ui.favorites.FavoritesScreen
 import io.xcf.shell.ui.home.HomeScreen
 import io.xcf.shell.ui.settings.SettingsScreen
@@ -38,6 +39,7 @@ fun XcfApp(container: AppContainer) {
                     },
                     onOpenSettings = { navController.navigate(SettingsRoute) },
                     onOpenFavorites = { navController.navigate(FavoritesRoute) },
+                    onOpenExplore = { navController.navigate(ExploreRoute) },
                 )
             }
 
@@ -64,6 +66,17 @@ fun XcfApp(container: AppContainer) {
             composable<FavoritesRoute> {
                 LaunchedEffect(Unit) { JankMonitor.setScreen("favorites") }
                 FavoritesScreen(
+                    factory = factory,
+                    onOpenDetail = { id, title, cover ->
+                        navController.navigate(DetailRoute(id, title, cover))
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable<ExploreRoute> {
+                LaunchedEffect(Unit) { JankMonitor.setScreen("explore") }
+                ExploreScreen(
                     factory = factory,
                     onOpenDetail = { id, title, cover ->
                         navController.navigate(DetailRoute(id, title, cover))

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -68,6 +69,7 @@ fun HomeScreen(
     onOpenDetail: (String, String, String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenExplore: () -> Unit,
 ) {
     val viewModel: HomeViewModel = viewModel(factory = factory)
     val uiState by viewModel.uiState.collectAsState()
@@ -126,6 +128,7 @@ fun HomeScreen(
             },
             onOpenSettings = onOpenSettings,
             onOpenFavorites = onOpenFavorites,
+            onOpenExplore = onOpenExplore,
         )
     }
 
@@ -166,6 +169,7 @@ private fun Feed(
     onOpen: (CachedRecipe) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -174,6 +178,9 @@ private fun Feed(
             TopAppBar(
                 title = { Text("下厨房 · 推荐") },
                 actions = {
+                    IconButton(onClick = onOpenExplore) {
+                        Icon(Icons.Filled.Explore, contentDescription = "探索")
+                    }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Filled.Refresh, contentDescription = "刷新")
                     }

@@ -76,6 +76,37 @@ class XcfDataSource(private val context: Context) {
             }
         }
 
+    suspend fun rankingRecipes(rankingListId: String, cursor: String = "", size: Int = 20): RecommendResult =
+        withContext(Dispatchers.IO) {
+            if (!nativeAvailable) RecommendResult(status = "ok", items = emptyList())
+            else json.decodeFromString<RecommendResult>(
+                XcfCore.parseRecipeCells(httpGet(XcfCore.rankingRecipesUrl(rankingListId, cursor, size)))
+            )
+        }
+
+    suspend fun allRankings(): RankingResult = withContext(Dispatchers.IO) {
+        if (!nativeAvailable) RankingResult(status = "ok", items = emptyList())
+        else json.decodeFromString<RankingResult>(
+            XcfCore.parseRankings(httpGet(XcfCore.allRankingsUrl()))
+        )
+    }
+
+    suspend fun categoryRecipes(name: String, cursor: String = "", size: Int = 20): RecommendResult =
+        withContext(Dispatchers.IO) {
+            if (!nativeAvailable) RecommendResult(status = "ok", items = emptyList())
+            else json.decodeFromString<RecommendResult>(
+                XcfCore.parseRecipeCells(httpGet(XcfCore.categoryUrl(name, cursor, size)))
+            )
+        }
+
+    suspend fun themes(cursor: String = "", size: Int = 20): ThemeResult =
+        withContext(Dispatchers.IO) {
+            if (!nativeAvailable) ThemeResult(status = "ok", items = emptyList())
+            else json.decodeFromString<ThemeResult>(
+                XcfCore.parseThemes(httpGet(XcfCore.themesUrl(cursor, size)))
+            )
+        }
+
     private fun readSample(): RecommendResult {
         val text = context.assets.open("recommend_sample.json").bufferedReader().use { it.readText() }
         return json.decodeFromString<RecommendResult>(text)

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.xcf.shell.data.AppContainer
 import io.xcf.shell.ui.detail.DetailViewModel
+import io.xcf.shell.ui.explore.ExploreViewModel
 import io.xcf.shell.ui.favorites.FavoritesViewModel
 import io.xcf.shell.ui.home.HomeViewModel
 import io.xcf.shell.ui.settings.SettingsViewModel
@@ -20,6 +21,8 @@ class XcfViewModelFactory(private val container: AppContainer) : ViewModelProvid
                 SettingsViewModel(container.repository, container.settings) as T
             modelClass.isAssignableFrom(FavoritesViewModel::class.java) ->
                 FavoritesViewModel(container.repository) as T
+            modelClass.isAssignableFrom(ExploreViewModel::class.java) ->
+                ExploreViewModel(container.repository) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
         }
     }

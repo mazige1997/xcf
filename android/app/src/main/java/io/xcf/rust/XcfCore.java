@@ -17,6 +17,20 @@ public final class XcfCore {
 
     public static native String parseSearch(String rawJson);
 
+    public static native String rankingRecipesUrl(String rankingListId, String cursor, int size);
+
+    public static native String allRankingsUrl();
+
+    public static native String categoryUrl(String name, String cursor, int size);
+
+    public static native String themesUrl(String cursor, int size);
+
+    public static native String parseRecipeCells(String rawJson);
+
+    public static native String parseRankings(String rawJson);
+
+    public static native String parseThemes(String rawJson);
+
     public static native String engineVersion();
 
     private XcfCore() {

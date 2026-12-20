@@ -21,7 +21,11 @@ const SIGN_SALT: &str = "1111794526631159597";
 const BASE_URL: &str = "https://api.xiachufang.com/v2/";
 const RECOMMEND_EP: &str = "homepage/paged_waterfall_recommendations.json";
 const DETAIL_EP: &str = "recipe/detail.json";
-const SEARCH_EP: &str = "search/universal_search_v2.json";
+const SEARCH_EP: &str = "get_recipes_by_ings.json";
+const RANKING_EP: &str = "recipe/paged_by_ranking_list.json";
+const ALL_RANKING_EP: &str = "recipe/all_ranking_list.json";
+const CATEGORY_EP: &str = "recipe/paged_by_category.json";
+const THEMES_EP: &str = "theme/list_themes_v2.json";
 const VERSION_CODE: &str = "933";
 const OS_VERSION: &str = "13";
 const TIMEZONE: &str = "Asia/Shanghai";
@@ -120,18 +124,46 @@ pub fn detail_url(recipe_id: &str) -> String {
     build_url(DETAIL_EP, p)
 }
 
-/// 食谱搜索（universal_search_v2）：关键词 q + cursor + size。
-/// 参数集参考 v8 客户端逆向，签名复用 api_sign（空值参数同样参与拼接）。
-pub fn search_url(keyword: &str, cursor: &str, size: i32) -> String {
+/// 食谱搜索：走 get_recipes_by_ings（ingredients 关键词检索），实测 2026-12 仍返回大量结果。
+/// 旧的 search/universal_search_v2 已失效（status 非 ok），故改用此端点。
+/// 参数：ingredients + is_fast_food + size，签名复用 api_sign。
+pub fn search_url(keyword: &str, _cursor: &str, size: i32) -> String {
     let mut p = common_params();
-    p.insert("q".to_string(), keyword.to_string());
-    p.insert("cursor".to_string(), cursor.to_string());
-    p.insert("size".to_string(), size.to_string());
-    p.insert("via".to_string(), String::new());
-    p.insert("recipe_mode".to_string(), "simple".to_string());
-    p.insert("operator".to_string(), "and".to_string());
-    p.insert("search_type".to_string(), "1091".to_string());
+    p.insert("ingredients".to_string(), keyword.to_string());
+    p.insert("is_fast_food".to_string(), "0".to_string());
+    p.insert("size".to_string(), size.max(1).to_string());
     build_url(SEARCH_EP, p)
+}
+
+/// 榜单食谱：recipe/paged_by_ranking_list.json（cursor + ranking_list_id + size）
+pub fn ranking_recipes_url(ranking_list_id: &str, cursor: &str, size: i32) -> String {
+    let mut p = common_params();
+    p.insert("cursor".to_string(), cursor.to_string());
+    p.insert("ranking_list_id".to_string(), ranking_list_id.to_string());
+    p.insert("size".to_string(), size.max(1).to_string());
+    build_url(RANKING_EP, p)
+}
+
+/// 全部榜单：recipe/all_ranking_list.json（无需额外业务参数）
+pub fn all_rankings_url() -> String {
+    build_url(ALL_RANKING_EP, common_params())
+}
+
+/// 分类食谱：recipe/paged_by_category.json（cursor + name + size）
+pub fn category_url(name: &str, cursor: &str, size: i32) -> String {
+    let mut p = common_params();
+    p.insert("cursor".to_string(), cursor.to_string());
+    p.insert("name".to_string(), name.to_string());
+    p.insert("size".to_string(), size.max(1).to_string());
+    build_url(CATEGORY_EP, p)
+}
+
+/// 主题/三餐：theme/list_themes_v2.json（cursor + timezone + size）
+pub fn themes_url(cursor: &str, size: i32) -> String {
+    let mut p = common_params();
+    p.insert("cursor".to_string(), cursor.to_string());
+    p.insert("size".to_string(), size.max(1).to_string());
+    build_url(THEMES_EP, p)
 }
 
 fn json_or_null(v: Option<&Value>) -> Value {
@@ -322,7 +354,13 @@ fn normalize_search_item(node: &Value) -> Value {
     let recipe_id = obj
         .get("recipe_id")
         .filter(|v| !v.is_null())
+        .or_else(|| obj.get("id").filter(|v| !v.is_null()))
         .cloned()
+        .map(|v| match v {
+            Value::String(s) => Value::String(s),
+            other => Value::String(other.to_string()),
+        })
+        .filter(|v| v.as_str().map(|s| !s.is_empty()).unwrap_or(false))
         .unwrap_or_else(|| recipe_id_from_url(url));
 
     let image_node = obj.get("image");
@@ -331,8 +369,12 @@ fn normalize_search_item(node: &Value) -> Value {
         None => {
             let img = map_of(image_node);
             let pattern = img.get("url_pattern").and_then(Value::as_str);
+            let resolved = resolve_image(pattern, 720, 720, "jpeg");
+            let fallback = obj.get("photo").and_then(Value::as_str);
             json!({
-                "url": resolve_image(pattern, 720, 720, "jpeg"),
+                "url": if resolved.is_null() {
+                    fallback.map(|s| Value::String(s.to_string())).unwrap_or(Value::Null)
+                } else { resolved },
                 "url_pattern": json_or_null(img.get("url_pattern")),
                 "ident": json_or_null(img.get("ident"))
             })
@@ -400,6 +442,7 @@ fn collect_search_nodes(value: &Value, out: &mut Vec<Value>) {
             let is_ad = map.get("is_ad").and_then(Value::as_bool).unwrap_or(false);
             let has_recipe_hint = map.contains_key("title_1st")
                 || map.contains_key("recipe_id")
+                || (map.contains_key("id") && map.contains_key("name"))
                 || map
                     .get("url")
                     .and_then(Value::as_str)
@@ -475,6 +518,152 @@ pub fn parse_search(raw: &str) -> Result<Value, String> {
         "has_more": cursor.get("has_next").and_then(Value::as_bool)
             .or_else(|| content.get("has_more").and_then(Value::as_bool))
             .unwrap_or(false)
+    }))
+}
+
+/// 解析榜单食谱 / 分类食谱响应：content.recipe_cells[] 与推荐流 cell 结构相同。
+/// 输出复用 RecommendResult，让上层列表 UI 直接复用。
+pub fn parse_recipe_cells(raw: &str) -> Result<Value, String> {
+    let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if resp.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({ "status": json_or_null(resp.get("status")), "raw": resp }));
+    }
+    let content = map_of(resp.get("content"));
+    let cells = content
+        .get("recipe_cells")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut items: Vec<Value> = Vec::new();
+    for c in &cells {
+        let cell = match c.get("recommendation_cell") {
+            Some(v) if !v.is_null() => v,
+            _ => c,
+        };
+        let author = map_of(cell.get("author"));
+        let image = map_of(cell.get("image"));
+        let pattern = image.get("url_pattern").and_then(Value::as_str);
+        let url = cell.get("url").and_then(Value::as_str);
+        let title = cell.get("title_1st").or_else(|| cell.get("name")).cloned();
+        let rid = cell
+            .get("recipe_id")
+            .filter(|v| !v.is_null())
+            .cloned()
+            .unwrap_or_else(|| recipe_id_from_url(url));
+        let is_video = cell
+            .get("is_video_recipe")
+            .and_then(Value::as_bool)
+            .or_else(|| cell.get("show_video_icon").and_then(Value::as_bool))
+            .unwrap_or(false);
+        items.push(json!({
+            "identification": json_or_null(cell.get("identification")),
+            "title_1st": title.unwrap_or(Value::Null),
+            "title_2nd": json_or_null(cell.get("title_2nd")),
+            "title_3rd": json_or_null(cell.get("title_3rd")),
+            "label": json_or_null(cell.get("label")),
+            "url": json_or_null(url),
+            "is_video_recipe": is_video,
+            "n_collects": json_or_null(cell.get("n_collects")),
+            "image": {
+                "url": resolve_image(pattern, 720, 720, "jpeg"),
+                "url_pattern": json_or_null(pattern),
+                "ident": json_or_null(image.get("ident"))
+            },
+            "author": {
+                "name": json_or_null(author.get("name")),
+                "user_id": json_or_null(author.get("user_id")),
+                "url": json_or_null(author.get("url")),
+                "image_url": Value::Null
+            },
+            "recipe_id": rid
+        }));
+    }
+    let cursor = map_of(content.get("cursor"));
+    Ok(json!({
+        "status": "ok",
+        "count": items.len(),
+        "items": items,
+        "cursor_next": json_or_null(cursor.get("next")),
+        "has_more": cursor.get("has_next").and_then(Value::as_bool).unwrap_or(false)
+    }))
+}
+
+/// 解析全部榜单：content.cells[] -> [{ name, ranking_list_id }]
+pub fn parse_rankings(raw: &str) -> Result<Value, String> {
+    let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if resp.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({ "status": json_or_null(resp.get("status")), "raw": resp }));
+    }
+    let content = map_of(resp.get("content"));
+    let cells = content
+        .get("cells")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut items: Vec<Value> = Vec::new();
+    for c in &cells {
+        let mut ranking = map_of(c.get("ranking_list"));
+        if ranking.is_empty() {
+            if let Some(name) = c.get("name") {
+                ranking.insert("name".to_string(), name.clone());
+            }
+            if let Some(id) = c.get("ranking_list_id") {
+                ranking.insert("ranking_list_id".to_string(), id.clone());
+            }
+        }
+        if ranking.is_empty() {
+            continue;
+        }
+        let image = map_of(ranking.get("image"));
+        let pattern = image.get("url_pattern").and_then(Value::as_str);
+        items.push(json!({
+            "name": json_or_null(ranking.get("name")),
+            "ranking_list_id": json_or_null(ranking.get("ranking_list_id")),
+            "desc": json_or_null(ranking.get("desc")),
+            "image_url": resolve_image(pattern, 720, 720, "jpeg")
+        }));
+    }
+    Ok(json!({ "status": "ok", "count": items.len(), "items": items }))
+}
+
+/// 解析主题/三餐：content.themes[] -> [{ theme_id, name, url, image_url }]
+pub fn parse_themes(raw: &str) -> Result<Value, String> {
+    let resp: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if resp.get("status").and_then(Value::as_str) != Some("ok") {
+        return Ok(json!({ "status": json_or_null(resp.get("status")), "raw": resp }));
+    }
+    let content = map_of(resp.get("content"));
+    let themes = content
+        .get("themes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut items: Vec<Value> = Vec::new();
+    for t in &themes {
+        let image = map_of(t.get("image"));
+        let pattern = image.get("url_pattern").and_then(Value::as_str);
+        let name = t
+            .get("name")
+            .filter(|v| !v.is_null())
+            .cloned()
+            .unwrap_or_else(|| json_or_null(t.get("display_name")));
+        items.push(json!({
+            "theme_id": json_or_null(t.get("theme_id")),
+            "name": name,
+            "display_name": json_or_null(t.get("display_name")),
+            "desc": json_or_null(t.get("desc")),
+            "url": json_or_null(t.get("url")),
+            "image_url": resolve_image(pattern, 720, 720, "jpeg")
+        }));
+    }
+    let cursor = map_of(content.get("cursor"));
+    Ok(json!({
+        "status": "ok",
+        "count": items.len(),
+        "items": items,
+        "cursor_next": json_or_null(cursor.get("next")),
+        "has_more": cursor.get("has_next").and_then(Value::as_bool).unwrap_or(false)
     }))
 }
 
@@ -571,6 +760,93 @@ pub extern "system" fn Java_io_xcf_rust_XcfCore_parseSearch<'local>(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_rankingRecipesUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    ranking_list_id: JString<'local>,
+    cursor: JString<'local>,
+    size: jint,
+) -> jstring {
+    let id = jstring_to_string(&mut env, &ranking_list_id);
+    let c = jstring_to_string(&mut env, &cursor);
+    string_to_jstring(&mut env, ranking_recipes_url(&id, &c, size))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_allRankingsUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+) -> jstring {
+    string_to_jstring(&mut env, all_rankings_url())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_categoryUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    name: JString<'local>,
+    cursor: JString<'local>,
+    size: jint,
+) -> jstring {
+    let n = jstring_to_string(&mut env, &name);
+    let c = jstring_to_string(&mut env, &cursor);
+    string_to_jstring(&mut env, category_url(&n, &c, size))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_themesUrl<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    cursor: JString<'local>,
+    size: jint,
+) -> jstring {
+    let c = jstring_to_string(&mut env, &cursor);
+    string_to_jstring(&mut env, themes_url(&c, size))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_parseRecipeCells<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let input = jstring_to_string(&mut env, &raw);
+    let out = match parse_recipe_cells(&input) {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"status": "error", "message": e}).to_string(),
+    };
+    string_to_jstring(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_parseRankings<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let input = jstring_to_string(&mut env, &raw);
+    let out = match parse_rankings(&input) {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"status": "error", "message": e}).to_string(),
+    };
+    string_to_jstring(&mut env, out)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_xcf_rust_XcfCore_parseThemes<'local>(
+    mut env: JNIEnv<'local>,
+    _thiz: JObject<'local>,
+    raw: JString<'local>,
+) -> jstring {
+    let input = jstring_to_string(&mut env, &raw);
+    let out = match parse_themes(&input) {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"status": "error", "message": e}).to_string(),
+    };
+    string_to_jstring(&mut env, out)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_io_xcf_rust_XcfCore_engineVersion<'local>(
     mut env: JNIEnv<'local>,
     _thiz: JObject<'local>,
@@ -615,12 +891,28 @@ mod tests {
     }
 
     #[test]
-    fn search_url_contains_keyword_cursor_and_sign() {
+    fn search_url_uses_ingredients_endpoint() {
         let url = search_url("排骨", "", 20);
-        assert!(url.contains(SEARCH_EP), "应使用搜索端点");
-        assert!(url.contains("q="), "应带关键词参数 q");
-        assert!(url.contains("cursor="), "应带 cursor");
+        assert!(url.contains(SEARCH_EP), "应使用按食材搜索端点");
+        assert!(url.contains("ingredients="), "应带关键词参数 ingredients");
         assert!(url.contains("api_sign="));
+    }
+
+    #[test]
+    fn parse_search_reads_ingredients_recipes_layout() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{"recipes":[
+                {"id":"104038857","name":"红烧排骨",
+                 "image":{"url_pattern":"https://img/{width}w_{height}h.{format}"},
+                 "photo":"https://photo.jpg","author":{"name":"厨师"}}
+            ]}
+        }"#;
+        let parsed = parse_search(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["count"], 1);
+        assert_eq!(parsed["items"][0]["title_1st"], "红烧排骨");
+        assert_eq!(parsed["items"][0]["recipe_id"], "104038857");
     }
 
     #[test]
@@ -648,5 +940,63 @@ mod tests {
         assert_eq!(parsed["items"][0]["is_video_recipe"], true);
         assert_eq!(parsed["cursor_next"], "cursor-2");
         assert_eq!(parsed["has_more"], true);
+    }
+
+    #[test]
+    fn parse_recipe_cells_reads_ranking_layout() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{"recipe_cells":[
+                {"title_1st":"无敌香煎豆腐","title_2nd":"8人做过",
+                 "image":{"url_pattern":"https://img/{width}w_{height}h.{format}"},
+                 "author":{"name":"小厨"},
+                 "url":"https://www.xiachufang.com/recipe/12345/"}
+            ],"cursor":{"has_next":false}}
+        }"#;
+        let parsed = parse_recipe_cells(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["count"], 1);
+        assert_eq!(parsed["items"][0]["title_1st"], "无敌香煎豆腐");
+        assert_eq!(parsed["items"][0]["recipe_id"], "12345");
+    }
+
+    #[test]
+    fn parse_rankings_reads_cells_layout() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{"cells":[
+                {"name":"本周热门","ranking_list_id":"6023"},
+                {"name":"跟做榜","ranking_list_id":"6024"}
+            ]}
+        }"#;
+        let parsed = parse_rankings(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["count"], 2);
+        assert_eq!(parsed["items"][0]["name"], "本周热门");
+        assert_eq!(parsed["items"][0]["ranking_list_id"], "6023");
+    }
+
+    #[test]
+    fn parse_themes_reads_theme_list_layout() {
+        let raw = r#"{
+            "status":"ok",
+            "content":{"themes":[
+                {"theme_id":"101114532","name":"晚餐","display_name":"晚餐",
+                 "url":"https://www.xiachufang.com/event/101114532/","image":{}}
+            ],"cursor":{"has_next":true,"next":"c2"}}
+        }"#;
+        let parsed = parse_themes(raw).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["count"], 1);
+        assert_eq!(parsed["items"][0]["theme_id"], "101114532");
+        assert_eq!(parsed["cursor_next"], "c2");
+    }
+
+    #[test]
+    fn explore_urls_contain_sign() {
+        assert!(ranking_recipes_url("6023", "", 20).contains("ranking_list_id=6023"));
+        assert!(all_rankings_url().contains("api_sign="));
+        assert!(category_url("家常菜", "", 20).contains("name="));
+        assert!(themes_url("", 20).contains("api_sign="));
     }
 }

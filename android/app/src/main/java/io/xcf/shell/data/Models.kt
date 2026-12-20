@@ -85,6 +85,47 @@ data class RecommendResult(
 )
 
 @Serializable
+data class Ranking(
+    val name: String? = null,
+    @SerialName("ranking_list_id")
+    val rankingListId: String? = null,
+    val desc: String? = null,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+)
+
+@Serializable
+data class RankingResult(
+    val status: String = "ok",
+    val count: Int? = null,
+    val items: List<Ranking> = emptyList(),
+)
+
+@Serializable
+data class ThemeItem(
+    @SerialName("theme_id")
+    val themeId: String? = null,
+    val name: String? = null,
+    @SerialName("display_name")
+    val displayName: String? = null,
+    val desc: String? = null,
+    val url: String? = null,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
+)
+
+@Serializable
+data class ThemeResult(
+    val status: String = "ok",
+    val count: Int? = null,
+    val items: List<ThemeItem> = emptyList(),
+    @SerialName("cursor_next")
+    val cursorNext: String? = null,
+    @SerialName("has_more")
+    val hasMore: Boolean = false,
+)
+
+@Serializable
 data class DetailResult(
     val status: String? = null,
     @Serializable(with = LooseTextSerializer::class)
