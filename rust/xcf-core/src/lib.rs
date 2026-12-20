@@ -405,6 +405,7 @@ pub fn parse_detail(raw: &str) -> Result<Value, String> {
         .unwrap_or_default();
 
     Ok(json!({
+        "status": "ok",
         "recipe_id": json_or_null(recipe.get("id")),
         "title": json_or_null(recipe.get("name")),
         "desc": json_or_null(recipe.get("desc")),
