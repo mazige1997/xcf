@@ -581,7 +581,7 @@ private fun PlaybackControls(
             if (isPlaying) player.pause() else player.play()
         }) {
             Icon(
-                imageVector = if (isPlaying) Pause else PlayArrow,
+                imageVector = if (isPlaying) Pause else Icons.Filled.PlayArrow,
                 contentDescription = if (isPlaying) "暂停" else "播放",
                 tint = Color.White,
                 modifier = Modifier.size(36.dp),
