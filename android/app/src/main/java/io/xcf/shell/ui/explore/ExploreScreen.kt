@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -214,12 +216,28 @@ private fun RankingTab(
                                         .height(64.dp),
                                 )
                             } else {
+                                // 榜单接口常不带封面图：用品牌渐变 + 榜单名首字占位，
+                                // 避免纯色空白块（参考 Jetcaster 的 GradientScrim 渐变兜底）。
                                 Box(
-                                    Modifier
+                                    modifier = Modifier
                                         .fillMaxWidth()
                                         .height(64.dp)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                )
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(
+                                                    MaterialTheme.colorScheme.primary,
+                                                    MaterialTheme.colorScheme.tertiary,
+                                                ),
+                                            ),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = ranking.name?.take(1).orEmpty().ifEmpty { "榜" },
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = Color.White,
+                                    )
+                                }
                             }
                             Text(
                                 text = ranking.name ?: "榜单",

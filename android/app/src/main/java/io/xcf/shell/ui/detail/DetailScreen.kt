@@ -69,7 +69,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModelProvider
@@ -594,14 +596,20 @@ private fun StepCard(step: CookingStep) {
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "步骤 ${step.step.orEmpty()}",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "第 ${step.step.orEmpty()} 步",
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (!step.text.isNullOrEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                Text(text = step.text, style = MaterialTheme.typography.bodyMedium)
+                // 正文两端对齐 + 舒展行距（JetNews 的 Paragraph 做法），
+                // 消除中文/数字混排时右边缘参差的问题。
+                Text(
+                    text = step.text,
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
+                    textAlign = TextAlign.Justify,
+                )
             }
             val imageUrl = step.imageUrl
             if (!imageUrl.isNullOrEmpty()) {
@@ -861,14 +869,14 @@ private fun StepImage(imageUrl: String, stepNumber: String) {
                     .fillMaxWidth()
                     .heightIn(max = if (expanded) 480.dp else 132.dp),
             )
-            // 左上角 small/big 状态提示，避免用户不知道可点击。
+            // 右下角 small/big 状态提示：放在角落避免遮挡图片主体内容。
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.5f),
-                modifier = Modifier.padding(8.dp).align(Alignment.TopStart),
+                color = Color.Black.copy(alpha = 0.55f),
+                modifier = Modifier.padding(8.dp).align(Alignment.BottomEnd),
             ) {
                 Text(
-                    text = if (expanded) "点击查看小图" else "点击查看大图",
+                    text = if (expanded) "点击还原" else "点击放大",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
