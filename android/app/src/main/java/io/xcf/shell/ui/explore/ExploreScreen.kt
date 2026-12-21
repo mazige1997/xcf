@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -183,73 +182,35 @@ private fun RankingTab(
 ) {
     Column(Modifier.fillMaxSize()) {
         if (rankings.isNotEmpty()) {
-            // 榜单筛选：横滑封面卡片（对齐主流 App 的分类卡片样式），选中态用主色描边。
+            // 榜单筛选就是文字标签，用 FilterChip 即可（Jetcaster 的 ChoiceChipContent 做法）。
+            // 榜单接口本就不带封面图，做成图片+文字只会显示空白占位，反而累赘。
             Row(
                 Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 rankings.forEach { ranking ->
                     val id = ranking.rankingListId.orEmpty()
                     val selected = id == selectedId
-                    Card(
+                    FilterChip(
+                        selected = selected,
                         onClick = { onSelect(id) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                    ) {
-                        Column(Modifier.width(104.dp)) {
-                            val cover = ranking.imageUrl
-                            if (!cover.isNullOrEmpty()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current)
-                                        .data(cover)
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(64.dp),
-                                )
-                            } else {
-                                // 榜单接口常不带封面图：用品牌渐变 + 榜单名首字占位，
-                                // 避免纯色空白块（参考 Jetcaster 的 GradientScrim 渐变兜底）。
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(64.dp)
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(
-                                                    MaterialTheme.colorScheme.primary,
-                                                    MaterialTheme.colorScheme.tertiary,
-                                                ),
-                                            ),
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = ranking.name?.take(1).orEmpty().ifEmpty { "榜" },
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = Color.White,
-                                    )
-                                }
-                            }
+                        label = {
                             Text(
                                 text = ranking.name ?: "榜单",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
                             )
-                        }
-                    }
+                        },
+                        shape = MaterialTheme.shapes.large,
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors().copy(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
                 }
             }
         }
