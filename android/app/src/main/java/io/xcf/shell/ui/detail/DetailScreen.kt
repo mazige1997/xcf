@@ -66,6 +66,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import io.xcf.shell.data.CookingStep
 import io.xcf.shell.data.DetailResult
 import io.xcf.shell.data.Ingredient
@@ -209,7 +210,10 @@ private fun DetailBody(
             } else {
                 Box {
                     AsyncImage(
-                        model = current.coverImage ?: fallbackCover,
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(current.coverImage ?: fallbackCover)
+                            .crossfade(true)
+                            .build(),
                         contentDescription = current.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -488,7 +492,10 @@ private fun StepCard(step: CookingStep) {
             if (!imageUrl.isNullOrEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 AsyncImage(
-                    model = imageUrl,
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(imageUrl)
+                        .crossfade(true)
+                        .build(),
                     contentDescription = "步骤 ${step.step.orEmpty()} 配图",
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),

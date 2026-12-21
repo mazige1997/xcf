@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import io.xcf.shell.data.RecommendItem
 import io.xcf.shell.data.db.CachedRecipe
 import io.xcf.shell.ui.components.RecipeCard
@@ -236,7 +238,10 @@ private fun ThemeTab(themes: List<io.xcf.shell.data.ThemeItem>) {
             ) {
                 Column {
                     AsyncImage(
-                        model = theme.imageUrl,
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(theme.imageUrl)
+                            .crossfade(true)
+                            .build(),
                         contentDescription = theme.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

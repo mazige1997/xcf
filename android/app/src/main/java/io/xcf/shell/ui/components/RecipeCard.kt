@@ -28,9 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import io.xcf.shell.data.db.CachedRecipe
 
 @Composable
@@ -49,8 +51,13 @@ fun RecipeCard(
     ) {
         Column {
             Box {
+                // 官方 Jetcaster 做法：crossfade 平滑过渡，消除滚动时图片空白闪烁。
+                val imageRequest = ImageRequest.Builder(LocalContext.current)
+                    .data(recipe.imageUrl)
+                    .crossfade(true)
+                    .build()
                 AsyncImage(
-                    model = recipe.imageUrl,
+                    model = imageRequest,
                     contentDescription = recipe.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
