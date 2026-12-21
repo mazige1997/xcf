@@ -603,10 +603,18 @@ private fun StepCard(step: CookingStep) {
             }
             if (!step.text.isNullOrEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                // 正文两端对齐 + 舒展行距（JetNews 的 Paragraph 做法），
-                // 消除中文/数字混排时右边缘参差的问题。
+                // 把 API 文本里的段内换行与连续空格规整为单空格，合并成单一段落。
+                // 原因：TextAlign.Justify 对每个「段落」的最后一行都不生效，
+                // 原文含 \n 会把「做法：」「1，…」「2，…」拆成多段，导致每段末行参差；
+                // 合并后只有真正最后一行左对齐，其余行两端对齐（印刷/官方示例惯例）。
+                val body = remember(step.text) {
+                    step.text!!
+                        .replace(Regex("[ \t]*\r?\n[ \t]*"), " ")
+                        .replace(Regex("[ \t]{2,}"), " ")
+                        .trim()
+                }
                 Text(
-                    text = step.text,
+                    text = body,
                     style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
                     textAlign = TextAlign.Justify,
                 )
