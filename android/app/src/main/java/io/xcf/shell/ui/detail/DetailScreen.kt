@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +29,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
+import io.xcf.shell.ui.components.FastForward
 import io.xcf.shell.ui.components.Fullscreen
+import io.xcf.shell.ui.components.Pause
+import io.xcf.shell.ui.components.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -527,6 +533,71 @@ private fun rememberExoPlayer(url: String, startPosition: Long = 0L): ExoPlayer 
     }
 }
 
+/**
+ * 观察 ExoPlayer 的播放状态。ExoPlayer 的 isPlaying 不是 Compose state，
+ * 需通过 Player.Listener 转成 mutableStateOf 才能驱动图标切换（官方 Jetcaster 亦如此）。
+ */
+@Composable
+private fun rememberIsPlaying(player: ExoPlayer): Boolean {
+    var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return isPlaying
+}
+
+/** 快进/回退步长：与官方 Jetcaster PlayerButtons 一致（10 秒）。 */
+private const val SEEK_STEP_MS = 10_000L
+
+/**
+ * 播放控制条：播放/暂停 + 后退 10 秒 + 前进 10 秒。
+ * 逻辑对齐官方 Jetcaster 的 PlayerButtons；seek 边界裁剪到 [0, duration]。
+ */
+@Composable
+private fun PlaybackControls(
+    player: ExoPlayer,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        IconButton(onClick = {
+            val pos = (player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0L)
+            player.seekTo(pos)
+        }) {
+            Icon(Replay, contentDescription = "后退10秒", tint = Color.White, modifier = Modifier.size(30.dp))
+        }
+        Spacer(Modifier.width(20.dp))
+        IconButton(onClick = {
+            if (isPlaying) player.pause() else player.play()
+        }) {
+            Icon(
+                imageVector = if (isPlaying) Pause else PlayArrow,
+                contentDescription = if (isPlaying) "暂停" else "播放",
+                tint = Color.White,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        Spacer(Modifier.width(20.dp))
+        IconButton(onClick = {
+            val duration = player.duration
+            val target = player.currentPosition + SEEK_STEP_MS
+            player.seekTo(if (duration > 0) target.coerceAtMost(duration) else target)
+        }) {
+            Icon(FastForward, contentDescription = "前进10秒", tint = Color.White, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun VideoPlayer(
@@ -554,6 +625,7 @@ private fun VideoPlayer(
         0.5625f
     }
     val playerHeight = (240.dp.value * ratio.coerceIn(0.5625f, 1.9f)).dp
+    val isPlaying = rememberIsPlaying(player)
 
     Box(modifier = modifier.fillMaxWidth()) {
         Surface(
@@ -561,10 +633,22 @@ private fun VideoPlayer(
             color = Color.Black,
             modifier = Modifier.fillMaxWidth().height(playerHeight),
         ) {
-            PlayerSurface(
-                player = player,
-                modifier = Modifier.fillMaxWidth().height(playerHeight),
-            )
+            Box {
+                PlayerSurface(
+                    player = player,
+                    modifier = Modifier.fillMaxWidth().height(playerHeight),
+                )
+                // 底部半透明控制条：播放/暂停 + 后退10秒 + 前进10秒。
+                PlaybackControls(
+                    player = player,
+                    isPlaying = isPlaying,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .padding(vertical = 4.dp),
+                )
+            }
         }
         IconButton(
             onClick = { onFullscreen(controller.pauseInlineForFullscreen()) },
@@ -615,6 +699,16 @@ private fun FullscreenVideoDialog(
             PlayerSurface(
                 player = player,
                 modifier = Modifier.fillMaxSize(),
+            )
+            val isPlaying = rememberIsPlaying(player)
+            PlaybackControls(
+                player = player,
+                isPlaying = isPlaying,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .padding(vertical = 12.dp),
             )
             IconButton(
                 onClick = { closeWithPosition() },
