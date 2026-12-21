@@ -78,7 +78,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    // 仅用 core（约 40 个常用图标）；Explore/Fullscreen 已在 ui/components/AppIcons.kt 自定义。
+    // extended 会把数千个图标全部编进 dex（实测 classes.dex 30MB+），是 APK 体积主因。
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material3:material3-window-size-class")
 
     implementation("androidx.room:room-runtime:2.6.1")

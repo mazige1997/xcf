@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Fullscreen
+import io.xcf.shell.ui.components.Fullscreen
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -545,7 +545,7 @@ private fun VideoPlayer(
         ) {
             Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
                 Icon(
-                    imageVector = Icons.Filled.Fullscreen,
+                    imageVector = Fullscreen,
                     contentDescription = "全屏播放",
                     tint = Color.White,
                     modifier = Modifier.padding(8.dp),

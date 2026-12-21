@@ -30,6 +30,10 @@
 
 # ===== Compose 运行时所需（官方示例规则） =====
 -keep class androidx.compose.ui.platform.AndroidCompositionLocals_androidKt { *; }
+# 避免 R8 激进优化破坏 Compose SnapshotState 的 synchronized 块
+# （logcat 会报 "failed lock verification ... incorrect proguard optimizations" 并走解释执行）
+-keep class androidx.compose.runtime.snapshots.** { *; }
+-keep class androidx.compose.runtime.collection.** { *; }
 
 # ===== 保留堆栈行号便于排查线上问题 =====
 -keepattributes SourceFile, LineNumberTable

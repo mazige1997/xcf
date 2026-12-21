@@ -3,10 +3,10 @@
 package io.xcf.shell.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import io.xcf.shell.ui.components.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -63,7 +63,7 @@ private fun navigateTopLevel(navController: NavHostController, destination: TopL
 @Composable
 private fun topLevelItems(): List<Pair<TopLevel, androidx.compose.ui.graphics.vector.ImageVector>> = listOf(
     TopLevel.HOME to Icons.Filled.Home,
-    TopLevel.EXPLORE to Icons.Filled.Explore,
+    TopLevel.EXPLORE to Explore,
     TopLevel.FAVORITES to Icons.Filled.Favorite,
     TopLevel.MINE to Icons.Filled.Person,
 )
