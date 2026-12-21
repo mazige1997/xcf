@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -61,6 +59,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.compose.PlayerSurface
 import coil.compose.AsyncImage
 import io.xcf.shell.data.CookingStep
 import io.xcf.shell.data.DetailResult
@@ -273,7 +277,7 @@ private fun DetailBody(
                                 videoHeight = current.videoHeight,
                                 controller = videoController,
                                 onFullscreen = { position ->
-                                    fullscreenRequest = FullscreenRequest(videoUrl, position.coerceAtLeast(0))
+                                    fullscreenRequest = FullscreenRequest(videoUrl, position.coerceAtLeast(0L))
                                 },
                             )
                         }
@@ -382,40 +386,39 @@ private fun DetailBody(
 }
 
 /** 全屏请求：记录视频地址与进入全屏瞬间内联播放器的进度（毫秒）。 */
-private data class FullscreenRequest(val url: String, val startPosition: Int)
+private data class FullscreenRequest(val url: String, val startPosition: Long)
 
 /**
  * 内联播放器与全屏播放器共享的命令式控制器。
- * VideoView 是 Android View，无法用 Compose state 直接同步播放位置，
- * 因此把当前内联实例登记进来：进全屏前记录进度并暂停，退出时 seek 回该位置续播。
+ * 登记当前内联 ExoPlayer 实例：进全屏前记录进度并暂停，退出时 seek 回该位置续播。
  */
 private class VideoController {
-    private var inlinePlayer: VideoView? = null
+    private var inlinePlayer: ExoPlayer? = null
 
-    fun registerInline(player: VideoView) {
+    fun registerInline(player: ExoPlayer) {
         inlinePlayer = player
     }
 
-    fun unregisterInline(player: VideoView) {
+    fun unregisterInline(player: ExoPlayer) {
         if (inlinePlayer === player) inlinePlayer = null
     }
 
     /** 进入全屏：返回内联当前进度（毫秒），并暂停内联播放避免后台发声。 */
-    fun pauseInlineForFullscreen(): Int {
+    fun pauseInlineForFullscreen(): Long {
         val player = inlinePlayer
-        val position = try { player?.currentPosition ?: 0 } catch (_: Exception) { 0 }
+        val position = try { player?.currentPosition ?: 0L } catch (_: Exception) { 0L }
         player?.pause()
-        return position.coerceAtLeast(0)
+        return position.coerceAtLeast(0L)
     }
 
     /** 退出全屏：让内联播放器从指定位置继续播放。 */
-    fun resumeInline(position: Int) {
+    fun resumeInline(position: Long) {
         val player = inlinePlayer ?: return
         try {
-            player.seekTo(position.coerceAtLeast(0))
-            player.start()
+            player.seekTo(position.coerceAtLeast(0L))
+            player.play()
         } catch (_: Exception) {
-            // 播放器可能尚未 prepare 完成，忽略即可，onPrepared 会正常起播。
+            // 播放器可能尚未就绪，忽略即可。
         }
     }
 }
@@ -495,21 +498,43 @@ private fun StepCard(step: CookingStep) {
     }
 }
 
+/**
+ * 创建一个按 URL 缓存的 ExoPlayer。ExoPlayer 默认使用 MediaCodec 硬件解码，
+ * 遵循官方 Jetcaster 示例的 ExoPlayer.Builder 写法。
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun rememberExoPlayer(url: String, startPosition: Long = 0L): ExoPlayer {
+    val context = LocalContext.current
+    return remember(url) {
+        ExoPlayer.Builder(context)
+            .setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+            .build()
+            .apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                repeatMode = Player.REPEAT_MODE_ALL
+                playWhenReady = true
+                if (startPosition > 0L) seekTo(startPosition)
+                prepare()
+            }
+    }
+}
+
+@OptIn(UnstableApi::class)
 @Composable
 private fun VideoPlayer(
     url: String,
     videoWidth: Int?,
     videoHeight: Int?,
     controller: VideoController,
-    onFullscreen: (Int) -> Unit,
+    onFullscreen: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val player = remember(url) { VideoView(context) }
+    val player = rememberExoPlayer(url)
     DisposableEffect(url) {
         controller.registerInline(player)
         onDispose {
-            player.stopPlayback()
+            player.release()
             controller.unregisterInline(player)
         }
     }
@@ -529,19 +554,8 @@ private fun VideoPlayer(
             color = Color.Black,
             modifier = Modifier.fillMaxWidth().height(playerHeight),
         ) {
-            AndroidView(
-                factory = {
-                    player.apply {
-                        // 用 setVideoURI 明确传 URI，避免 MediaPlayer 误走 ContentResolver
-                        // 打开 https 地址而抛 FileNotFoundException（每次都打一大串堆栈）。
-                        setVideoURI(Uri.parse(url))
-                        setOnPreparedListener { mp ->
-                            mp.isLooping = true
-                            mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-                            mp.start()
-                        }
-                    }
-                },
+            PlayerSurface(
+                player = player,
                 modifier = Modifier.fillMaxWidth().height(playerHeight),
             )
         }
@@ -561,22 +575,22 @@ private fun VideoPlayer(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun FullscreenVideoDialog(
     request: FullscreenRequest,
-    onDismiss: (Int) -> Unit,
+    onDismiss: (Long) -> Unit,
 ) {
-    val context = LocalContext.current
-    val player = remember(request.url) { VideoView(context) }
+    val player = rememberExoPlayer(request.url, request.startPosition)
     // 只有当关闭回调真正触发时才把进度交还内联播放器；
     // DisposableEffect 仅负责释放资源，避免返回键 dismiss 与按钮 dismiss 各触发一次恢复。
     var dismissed by remember(request.url) { mutableStateOf(false) }
 
     fun closeWithPosition() {
         if (dismissed) return
-        val position = try { player.currentPosition } catch (_: Exception) { 0 }
+        val position = try { player.currentPosition } catch (_: Exception) { 0L }
         dismissed = true
-        onDismiss(position.coerceAtLeast(0))
+        onDismiss(position.coerceAtLeast(0L))
     }
 
     Dialog(
@@ -588,23 +602,11 @@ private fun FullscreenVideoDialog(
         ),
     ) {
         DisposableEffect(request.url) {
-            onDispose { player.stopPlayback() }
+            onDispose { player.release() }
         }
         Box(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = {
-                    player.apply {
-                        setVideoURI(Uri.parse(request.url))
-                        setOnPreparedListener { mp ->
-                            mp.isLooping = true
-                            mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-                            if (request.startPosition > 0) {
-                                mp.seekTo(request.startPosition)
-                            }
-                            mp.start()
-                        }
-                    }
-                },
+            PlayerSurface(
+                player = player,
                 modifier = Modifier.fillMaxSize(),
             )
             IconButton(
