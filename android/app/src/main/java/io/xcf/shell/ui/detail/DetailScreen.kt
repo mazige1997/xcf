@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,10 +33,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Person
 import io.xcf.shell.ui.components.FastForward
 import io.xcf.shell.ui.components.Fullscreen
 import io.xcf.shell.ui.components.Pause
 import io.xcf.shell.ui.components.Replay
+import io.xcf.shell.ui.components.Star
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -53,9 +60,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +86,7 @@ import io.xcf.shell.data.CookingStep
 import io.xcf.shell.data.DetailResult
 import io.xcf.shell.data.Ingredient
 import io.xcf.shell.data.isOk
+import io.xcf.shell.util.stepThumbUrl
 
 @Composable
 fun DetailScreen(
@@ -304,31 +314,130 @@ private fun DetailBody(
                     }
 
                     Spacer(Modifier.height(16.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        tonalElevation = 1.dp,
+                    // 作者行：参考 JetNews 的 PostMetadata（头像 + 作者名 + 副信息），
+                    // 评分以星级徽章形式突出，避免把作者/简介/评分平铺成单调的键值列表。
+                    val author = current.author
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.padding(14.dp)) {
-                            InfoRow("作者", current.author?.name ?: "未知")
-                            if (current.videoWidth != null && current.videoHeight != null) {
-                                InfoRow("分辨率", "${current.videoWidth} × ${current.videoHeight}")
+                        val avatar = author?.imageUrl
+                        if (!avatar.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(avatar)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(40.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
                             }
-                            InfoRow("简介", current.desc ?: "暂无简介")
-                            if (!current.score.isNullOrEmpty()) {
-                                InfoRow("评分", current.score)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = author?.name ?: "未知作者",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "作者",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val score = current.score
+                        if (!score.isNullOrEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        Star,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = score,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
                             }
-                            if (current.nCooked != null || current.nCollects != null) {
-                                InfoRow(
-                                    "做过 / 收藏",
-                                    listOfNotNull(current.nCooked, current.nCollects).joinToString(" / "),
+                        }
+                    }
+
+                    val desc = current.desc
+                    if (!desc.isNullOrEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = desc,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // 做过 / 收藏数据用 chip 行展示，参考主流菜谱 App 的社交数据条。
+                    val stats = buildList {
+                        current.nCooked?.let { add("做过 $it") }
+                        current.nCollects?.let { add("收藏 $it") }
+                    }
+                    if (stats.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            stats.forEach { label ->
+                                AssistChip(
+                                    onClick = {},
+                                    enabled = false,
+                                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
                                 )
                             }
-                            if (current.labels.isNotEmpty()) {
-                                InfoRow("标签", current.labels.joinToString("、"))
-                            }
-                            if (!current.message.isNullOrEmpty()) {
-                                InfoRow("备注", current.message)
+                        }
+                    }
+
+                    if (current.labels.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            current.labels.forEach { tag ->
+                                AssistChip(
+                                    onClick = {},
+                                    enabled = false,
+                                    label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        disabledLabelColor = MaterialTheme.colorScheme.primary,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -497,15 +606,7 @@ private fun StepCard(step: CookingStep) {
             val imageUrl = step.imageUrl
             if (!imageUrl.isNullOrEmpty()) {
                 Spacer(Modifier.height(10.dp))
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(imageUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = "步骤 ${step.step.orEmpty()} 配图",
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-                )
+                StepImage(imageUrl = imageUrl, stepNumber = step.step.orEmpty())
             }
         }
     }
@@ -727,14 +828,52 @@ private fun FullscreenVideoDialog(
     }
 }
 
+/**
+ * 步骤图：默认以小图（缩略尺寸、限制高度）展示，点击切换为原图（自适应高度、可查看细节），
+ * 再次点击恢复小图。参考主流菜谱/图库 App 的「点图放大 / 再点还原」交互。
+ */
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Column(Modifier.padding(vertical = 6.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(text = value, style = MaterialTheme.typography.bodyMedium)
+private fun StepImage(imageUrl: String, stepNumber: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // 小图走缩略图 URL 减少下载与解码开销；原图用 Rust 解析出的 800w 版本。
+    val smallUrl = remember(imageUrl) { stepThumbUrl(imageUrl) }
+    val modelUrl = if (expanded) imageUrl else smallUrl
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) { expanded = !expanded },
+    ) {
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(modelUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "步骤 $stepNumber 配图，点击${if (expanded) "查看小图" else "查看大图"}",
+                contentScale = if (expanded) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = if (expanded) 480.dp else 132.dp),
+            )
+            // 左上角 small/big 状态提示，避免用户不知道可点击。
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.5f),
+                modifier = Modifier.padding(8.dp).align(Alignment.TopStart),
+            ) {
+                Text(
+                    text = if (expanded) "点击查看小图" else "点击查看大图",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
     }
 }

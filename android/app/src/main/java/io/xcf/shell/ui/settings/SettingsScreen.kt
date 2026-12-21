@@ -2,26 +2,36 @@
 
 package io.xcf.shell.ui.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,10 +46,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.xcf.shell.data.ThemeMode
+import io.xcf.shell.ui.components.Bookmark
+import io.xcf.shell.ui.components.ChevronRight
+import io.xcf.shell.ui.components.InfoCircle
+import io.xcf.shell.ui.components.Palette
+import io.xcf.shell.ui.components.SettingsGear
+import io.xcf.shell.ui.components.Trash
 import io.xcf.shell.util.JankMonitor
 
 @Composable
@@ -60,7 +77,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("设置") },
+                title = { Text("我的") },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -80,76 +97,94 @@ fun SettingsScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            SectionTitle("外观")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = themeMode == mode,
-                        onClick = { viewModel.setThemeMode(mode) },
-                        label = { Text(themeLabel(mode)) },
+            ProfileHeader()
+
+            SectionTitle("偏好设置")
+            SettingsCard {
+                SettingRow(icon = Palette, title = "外观", subtitle = "选择你喜欢的主题")
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            label = { Text(themeLabel(mode)) },
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                SettingRow(
+                    icon = SettingsGear,
+                    title = "帧率统计",
+                    subtitle = "显示实时帧率（调试用）",
+                    trailing = {
+                        Switch(checked = showJank, onCheckedChange = { viewModel.setShowJank(it) })
+                    },
+                )
+                if (showJank) {
+                    Text(
+                        text = "卡顿帧 $jankFrames / 总帧 $totalFrames",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 56.dp, vertical = 4.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
                 }
             }
 
-            SectionTitle("性能")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "显示帧率统计",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(checked = showJank, onCheckedChange = { viewModel.setShowJank(it) })
-            }
-            if (showJank) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "卡顿帧 $jankFrames / 总帧 $totalFrames",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            SectionTitle("引擎")
-            InfoRow("渲染框架", "Jetpack Compose · Material 3")
-            InfoRow("Rust 引擎版本", viewModel.engine)
-            InfoRow(
-                "数据接口",
-                if (viewModel.nativeAvailable) "Rust 签名 + 解析" else "内置样例（预览模式）",
-            )
-            InfoRow(
-                "引擎能力",
-                "推荐 · 搜索 · 详情 · 视频解析",
-            )
-            Text(
-                text = "应用数据由 Rust 引擎签名并解析；无原生库时自动使用离线样例。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
             SectionTitle("数据")
-            Button(onClick = { confirmClear = true }) {
-                Text("清除离线缓存")
+            SettingsCard {
+                SettingRow(
+                    icon = Trash,
+                    title = "清除离线缓存",
+                    subtitle = "清除推荐与详情缓存，收藏会保留",
+                    trailing = {
+                        Icon(
+                            ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = { confirmClear = true },
+                )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "仅清除推荐列表与详情缓存，收藏内容会保留。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
             SectionTitle("关于")
+            SettingsCard {
+                SettingRow(
+                    icon = InfoCircle,
+                    title = "版本",
+                    trailing = { Text("2.0.0", style = MaterialTheme.typography.bodyMedium) },
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                SettingRow(
+                    icon = Bookmark,
+                    title = "数据引擎",
+                    trailing = {
+                        Text(
+                            if (viewModel.nativeAvailable) "Rust 引擎" else "离线样例",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                )
+            }
+
             Text(
                 text = "下厨房 · 好好吃饭，从找到想做的那道菜开始。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 24.dp).align(Alignment.CenterHorizontally),
             )
-            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -177,6 +212,105 @@ fun SettingsScreen(
     }
 }
 
+/** 顶部个人资料卡：圆形头像 + 昵称 + 签名，主流「我的」页的标准头部。 */
+@Composable
+private fun ProfileHeader() {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(64.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(
+                    text = "下厨房用户",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "好好吃饭，从找到想做的那道菜开始",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+/** 分组卡片容器。 */
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 4.dp), content = content)
+    }
+}
+
+/** 通用设置行：图标 + 标题 + 副标题 + 尾部控件，可选整行点击。 */
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        trailing?.let {
+            Spacer(Modifier.width(8.dp))
+            it()
+        }
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Spacer(Modifier.height(20.dp))
@@ -184,24 +318,8 @@ private fun SectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     )
-    Spacer(Modifier.height(8.dp))
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(text = value, style = MaterialTheme.typography.bodyMedium)
-    }
 }
 
 private fun themeLabel(mode: ThemeMode): String = when (mode) {

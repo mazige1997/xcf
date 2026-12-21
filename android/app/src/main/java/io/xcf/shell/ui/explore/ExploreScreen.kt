@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,20 +15,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -42,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -53,9 +58,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import io.xcf.shell.data.RecommendItem
+import io.xcf.shell.data.Ranking
+import io.xcf.shell.data.ThemeItem
 import io.xcf.shell.data.db.CachedRecipe
 import io.xcf.shell.ui.components.RecipeCard
+import io.xcf.shell.ui.components.SearchIcon
 import io.xcf.shell.util.thumbnailUrl
+
+private val TABS = listOf("榜单", "分类", "主题", "食材")
 
 @Composable
 fun ExploreScreen(
@@ -93,18 +103,25 @@ fun ExploreScreen(
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            // 一级分类用 TabRow（官方 JetNews 做法），带下划线指示器，导航层级清晰。
+            PrimaryScrollableTabRow(
+                selectedTabIndex = tab,
+                edgePadding = 12.dp,
+                containerColor = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.primary,
             ) {
-                listOf("榜单", "分类", "主题", "食材").forEachIndexed { index, label ->
-                    FilterChip(
+                TABS.forEachIndexed { index, label ->
+                    Tab(
                         selected = tab == index,
                         onClick = { tab = index },
-                        label = { Text(label) },
+                        text = {
+                            Text(
+                                label,
+                                style = if (tab == index) MaterialTheme.typography.titleSmall
+                                else MaterialTheme.typography.bodyMedium,
+                            )
+                        },
                     )
-                    Spacer(Modifier.width(8.dp))
                 }
             }
 
@@ -155,26 +172,66 @@ fun ExploreScreen(
 
 @Composable
 private fun RankingTab(
-    rankings: List<io.xcf.shell.data.Ranking>,
+    rankings: List<Ranking>,
     recipes: List<RecommendItem>,
     selectedId: String?,
     onSelect: (String) -> Unit,
     onOpenDetail: (String, String, String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) {
-            rankings.forEach { ranking ->
-                val id = ranking.rankingListId.orEmpty()
-                FilterChip(
-                    selected = id == selectedId,
-                    onClick = { onSelect(id) },
-                    label = { Text(ranking.name ?: "榜单") },
-                )
-                Spacer(Modifier.width(8.dp))
+        if (rankings.isNotEmpty()) {
+            // 榜单筛选：横滑封面卡片（对齐主流 App 的分类卡片样式），选中态用主色描边。
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                rankings.forEach { ranking ->
+                    val id = ranking.rankingListId.orEmpty()
+                    val selected = id == selectedId
+                    Card(
+                        onClick = { onSelect(id) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Column(Modifier.width(104.dp)) {
+                            val cover = ranking.imageUrl
+                            if (!cover.isNullOrEmpty()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(cover)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp),
+                                )
+                            } else {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                )
+                            }
+                            Text(
+                                text = ranking.name ?: "榜单",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
         RecipeGrid(recipes = recipes, onOpenDetail = onOpenDetail)
@@ -197,18 +254,35 @@ private fun SearchTab(
             onValueChange = onValueChange,
             singleLine = true,
             label = { Text(label) },
+            leadingIcon = {
+                Icon(
+                    SearchIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch(value) }),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         )
         Button(
             onClick = { onSearch(value) },
             modifier = Modifier.padding(horizontal = 12.dp),
         ) { Text("搜索") }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "热门推荐",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
         Row(
             Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             suggestions.forEach { word ->
                 FilterChip(
@@ -216,7 +290,6 @@ private fun SearchTab(
                     onClick = { onValueChange(word); onSearch(word) },
                     label = { Text(word) },
                 )
-                Spacer(Modifier.width(8.dp))
             }
         }
         RecipeGrid(recipes = recipes, onOpenDetail = onOpenDetail)
@@ -224,11 +297,11 @@ private fun SearchTab(
 }
 
 @Composable
-private fun ThemeTab(themes: List<io.xcf.shell.data.ThemeItem>) {
+private fun ThemeTab(themes: List<ThemeItem>) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 160.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -276,7 +349,7 @@ private fun RecipeGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 150.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

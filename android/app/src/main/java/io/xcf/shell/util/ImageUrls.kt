@@ -17,3 +17,16 @@ fun thumbnailUrl(item: RecommendItem, size: Int = 480): String {
     }
     return item.image?.url.orEmpty()
 }
+
+/**
+ * 把 Rust 解析出的步骤图（形如 ...?imageView2/1/w/800/h/800/q/75/format/jpeg）
+ * 转成小尺寸缩略图 URL，用于列表/步骤卡片默认展示；点击后再加载原图。
+ * 针对下厨房 url_pattern 的 {width}/{height}/{format} 三种占位符做透明替换。
+ */
+fun stepThumbUrl(url: String, size: Int = 360): String {
+    if (url.isBlank()) return url
+    return url
+        .replace(Regex("(/w/)800(/h/)800"), "/w/$size/h/$size")
+        .replace(Regex("_800w_800h"), "_${size}w_${size}h")
+        .replace("w/800/h/800", "w/$size/h/$size")
+}
