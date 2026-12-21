@@ -93,9 +93,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.6.0")
 
-    // Media3 ExoPlayer（对齐官方 Jetcaster 示例）：默认走 MediaCodec 硬件解码，
-    // 相比 VideoView 的系统 MediaPlayer（日志证实走软件解码）更省电、更流畅。
-    val media3Version = "1.6.1"
+    // Media3 ExoPlayer（对齐官方 Jetcaster 示例，版本与其 libs.versions.toml 一致）：
+    // 默认走 MediaCodec 硬件解码，相比 VideoView 的系统 MediaPlayer（日志证实走软件解码）更省电流畅。
+    // 1.10.1 的 minSdk=23，项目 minSdk=24 满足；compileSdk 35 可正常编译。
+    val media3Version = "1.10.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-ui-compose:$media3Version")
 
