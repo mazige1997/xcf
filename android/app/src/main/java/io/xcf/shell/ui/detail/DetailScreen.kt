@@ -39,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -151,6 +152,9 @@ fun DetailScreen(
                             )
                         }
                     },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
                 )
             },
             contentWindowInsets = WindowInsets(0),
@@ -528,7 +532,9 @@ private fun VideoPlayer(
             AndroidView(
                 factory = {
                     player.apply {
-                        setVideoPath(url)
+                        // 用 setVideoURI 明确传 URI，避免 MediaPlayer 误走 ContentResolver
+                        // 打开 https 地址而抛 FileNotFoundException（每次都打一大串堆栈）。
+                        setVideoURI(Uri.parse(url))
                         setOnPreparedListener { mp ->
                             mp.isLooping = true
                             mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
@@ -588,7 +594,7 @@ private fun FullscreenVideoDialog(
             AndroidView(
                 factory = {
                     player.apply {
-                        setVideoPath(request.url)
+                        setVideoURI(Uri.parse(request.url))
                         setOnPreparedListener { mp ->
                             mp.isLooping = true
                             mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)

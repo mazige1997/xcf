@@ -255,10 +255,11 @@ private fun Feed(
             }
 
             val gridState = rememberLazyGridState()
-            val shouldLoadMore by remember(filtered.size) {
+            val shouldLoadMore by remember(filtered.size, uiState.hasMore) {
                 derivedStateOf {
-                    val lastIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    lastIndex >= filtered.size - 3
+                    // 没有更多数据时不再触发加载，避免无意义的状态更新与重组。
+                    uiState.hasMore && filtered.isNotEmpty() &&
+                        (gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= filtered.size - 3
                 }
             }
             LaunchedEffect(shouldLoadMore) {

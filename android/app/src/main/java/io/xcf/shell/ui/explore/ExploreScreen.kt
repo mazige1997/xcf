@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +53,7 @@ import coil.compose.AsyncImage
 import io.xcf.shell.data.RecommendItem
 import io.xcf.shell.data.db.CachedRecipe
 import io.xcf.shell.ui.components.RecipeCard
+import io.xcf.shell.util.thumbnailUrl
 
 @Composable
 fun ExploreScreen(
@@ -80,6 +82,9 @@ fun ExploreScreen(
         topBar = {
             TopAppBar(
                 title = { Text("发现") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
             )
         },
         // 外层 Scaffold 已消费 systemBars，内层不再重复，避免顶部双重留白。
@@ -275,7 +280,7 @@ private fun RecipeGrid(
                 id = item.recipeId ?: item.identification.orEmpty(),
                 title = item.title.orEmpty(),
                 author = item.author?.name.orEmpty(),
-                imageUrl = item.image?.url.orEmpty(),
+                imageUrl = thumbnailUrl(item),
                 video = item.isVideo,
                 sourceUrl = item.url.orEmpty(),
                 collects = item.collects.orEmpty(),

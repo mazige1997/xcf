@@ -5,6 +5,7 @@ import io.xcf.shell.data.db.CachedRecipe
 import io.xcf.shell.data.db.Favorite
 import io.xcf.shell.data.db.SearchHistory
 import io.xcf.shell.data.db.XcfDao
+import io.xcf.shell.util.thumbnailUrl
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
@@ -52,7 +53,7 @@ class XcfRepository(
                     id = item.recipeId ?: item.identification ?: "item-$offset-$index",
                     title = item.title.orEmpty(),
                     author = item.author?.name.orEmpty(),
-                    imageUrl = item.image?.url.orEmpty(),
+                    imageUrl = thumbnailUrl(item),
                     video = item.isVideo,
                     sourceUrl = item.url.orEmpty(),
                     collects = item.collects.orEmpty(),
@@ -77,7 +78,7 @@ class XcfRepository(
                 id = item.recipeId ?: item.identification ?: "search-$index",
                 title = item.title.orEmpty(),
                 author = item.author?.name.orEmpty(),
-                imageUrl = item.image?.url.orEmpty(),
+                imageUrl = thumbnailUrl(item),
                 video = item.isVideo,
                 sourceUrl = item.url.orEmpty(),
                 collects = item.collects.orEmpty(),
@@ -98,7 +99,7 @@ class XcfRepository(
     }
 
     suspend fun detail(id: String, fallbackTitle: String, fallbackCover: String): DetailResult {
-        val cached = dao.detail(id)
+        // 优先走网络；只有网络失败/返回异常时才读本地缓存，避免每帧无谓的数据库查询。
         val remote = try {
             source.detail(id)
         } catch (e: Exception) {
@@ -127,6 +128,7 @@ class XcfRepository(
             return remote
         }
 
+        val cached = dao.detail(id)
         if (cached != null) {
             return DetailResult(
                 status = "ok",
