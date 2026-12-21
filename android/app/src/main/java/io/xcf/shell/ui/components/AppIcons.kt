@@ -3,6 +3,7 @@ package io.xcf.shell.ui.components
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
@@ -12,7 +13,7 @@ import androidx.compose.ui.unit.dp
  */
 private fun materialPath(
     name: String,
-    pathData: String,
+    pathString: String,
 ): ImageVector = ImageVector.Builder(
     name = name,
     defaultWidth = 24.dp,
@@ -20,7 +21,7 @@ private fun materialPath(
     viewportWidth = 24f,
     viewportHeight = 24f,
 ).addPath(
-    pathData = pathData,
+    pathData = PathParser().parsePathString(pathString).toNodes(),
     fill = SolidColor(Color.Black),
 ).build()
 
