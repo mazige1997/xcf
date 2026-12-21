@@ -170,35 +170,61 @@ jobs:
             exit 1
           fi
 
-      - name: 校验 APK 包名与 native 库
+      - name: 校验 64/32 位 APK 包名与 native 库
         run: |
           set -euo pipefail
-          APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
-          test -n "$APK" || { echo "::error::未找到 APK"; find android/app/build/outputs/apk -type f; exit 1; }
-          echo "APK=$APK"
-          ls -lh "$APK"
-
+          APK_DIR="android/app/build/outputs/apk/release"
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
-          PKG=$("$AAPT2" dump badging "$APK" | awk '/^package:/{print $2}' | sed "s/name='//;s/'//")
-          if [ "$PKG" != "io.xcf.shell" ]; then
-            echo "::error::包名错误: $PKG，期望 io.xcf.shell"
+
+          for spec in \
+            "arm64-v8a:lib/arm64-v8a/libxcf_core.so" \
+            "armeabi-v7a:lib/armeabi-v7a/libxcf_core.so"; do
+            ABI="${spec%%:*}"
+            LIB="${spec#*:}"
+            APK="$APK_DIR/app-$ABI-release.apk"
+
+            test -f "$APK" || {
+              echo "::error::未找到 $ABI APK: $APK"
+              find "$APK_DIR" -maxdepth 1 -type f -print
+              exit 1
+            }
+            echo "APK=$APK"
+            ls -lh "$APK"
+
+            PKG=$("$AAPT2" dump badging "$APK" | awk '/^package:/{print $2}' | sed "s/name='//;s/'//")
+            if [ "$PKG" != "io.xcf.shell" ]; then
+              echo "::error::$ABI 包名错误: $PKG，期望 io.xcf.shell"
+              exit 1
+            fi
+            echo "OK  $ABI 包名 -> $PKG"
+
+            LISTING=$(unzip -Z1 "$APK")
+            for item in "$LIB" "assets/recommend_sample.json"; do
+              case "$LISTING" in
+                *"$item"*) echo "OK  $ABI 包含 $item" ;;
+                *) echo "::error::$ABI APK 缺少 $item"; exit 1 ;;
+              esac
+            done
+            # 分体包只能带自己的 ABI，避免用户装到冗余的另一种架构库。
+            OTHER_ABI="armeabi-v7a"
+            [ "$ABI" = "armeabi-v7a" ] && OTHER_ABI="arm64-v8a"
+            case "$LISTING" in
+              *"lib/$OTHER_ABI/"*) echo "::error::$ABI APK 混入 $OTHER_ABI native 库"; exit 1 ;;
+              *) echo "OK  $ABI 无冗余 ABI" ;;
+            esac
+            case "$LISTING" in
+              *"main.lynx.bundle"*) echo "::error::$ABI APK 仍含 Lynx bundle"; exit 1 ;;
+              *) echo "OK  $ABI 不含 Lynx bundle" ;;
+            esac
+            echo "--- $ABI native 库清单 ---"
+            printf '%s\n' "$LISTING" | grep -E '^lib/[^/]+/.*\.so$' | sort || true
+          done
+
+          if compgen -G "$APK_DIR/app-release.apk" > /dev/null; then
+            echo "::error::仍生成了通用 APK，期望只输出分 ABI APK"
             exit 1
           fi
-          echo "OK  包名 -> $PKG"
-
-          LISTING=$(unzip -Z1 "$APK")
-          for item in "lib/arm64-v8a/libxcf_core.so" "lib/armeabi-v7a/libxcf_core.so" "assets/recommend_sample.json"; do
-            case "$LISTING" in
-              *"$item"*) echo "OK  包含 $item" ;;
-              *) echo "::error::APK 缺少 $item"; exit 1 ;;
-            esac
-          done
-          case "$LISTING" in
-            *"main.lynx.bundle"*) echo "::error::APK 仍含 Lynx bundle"; exit 1 ;;
-            *) echo "OK  不含 Lynx bundle" ;;
-          esac
-          echo "--- native 库清单 ---"
-          printf '%s\n' "$LISTING" | grep -E '^lib/[^/]+/.*\.so$' | sort || true
+          echo "OK  未生成通用 APK"
 
       - name: 解析 Release 标签
         id: tag
@@ -213,7 +239,10 @@ jobs:
             TAG="v${GITHUB_RUN_NUMBER}"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          cp $(find android/app/build/outputs/apk/release -name '*.apk' | head -1) "xcf-app-${TAG}.apk"
+          APK_DIR="android/app/build/outputs/apk/release"
+          cp "$APK_DIR/app-arm64-v8a-release.apk" "xcf-app-${TAG}-64bit-arm64-v8a.apk"
+          cp "$APK_DIR/app-armeabi-v7a-release.apk" "xcf-app-${TAG}-32bit-armeabi-v7a.apk"
+          ls -lh xcf-app-*.apk
 
       - name: 上传 APK 构建产物
         uses: actions/upload-artifact@v4
@@ -229,7 +258,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: XCF App ${{ steps.tag.outputs.tag }}
+          name: 下厨房 ${{ steps.tag.outputs.tag }}
           generate_release_notes: true
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           overwrite_files: true
