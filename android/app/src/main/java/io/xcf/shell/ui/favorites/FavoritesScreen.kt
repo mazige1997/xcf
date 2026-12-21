@@ -4,6 +4,7 @@ package io.xcf.shell.ui.favorites
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,7 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +37,7 @@ fun FavoritesScreen(
     onOpenDetail: (String, String, String) -> Unit,
 ) {
     val viewModel: FavoritesViewModel = viewModel(factory = factory)
-    val favorites by viewModel.favorites.collectAsState(initial = emptyList())
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Scaffold(
         topBar = {
@@ -44,6 +45,7 @@ fun FavoritesScreen(
                 title = { Text("我的收藏") },
             )
         },
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
         if (favorites.isEmpty()) {
             Box(

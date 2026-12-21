@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package io.xcf.shell.data
 
 import kotlinx.serialization.KSerializer

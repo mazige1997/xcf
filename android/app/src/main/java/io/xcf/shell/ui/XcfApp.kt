@@ -4,13 +4,14 @@ import android.app.Activity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -36,7 +37,7 @@ import io.xcf.shell.util.JankMonitor
 fun XcfApp(container: AppContainer) {
     val navController = rememberNavController()
     val factory = remember { XcfViewModelFactory(container) }
-    val themeMode by container.settings.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+    val themeMode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
 
     val activity = LocalContext.current as Activity
     val windowSizeClass = calculateWindowSizeClass(activity)
@@ -47,7 +48,8 @@ fun XcfApp(container: AppContainer) {
         val currentDestination = navBackStackEntry?.destination
 
         if (useRail) {
-            Row(Modifier.fillMaxSize()) {
+            // 宽屏分支没有 Scaffold 消费状态栏 insets，这里统一补齐。
+            Row(Modifier.fillMaxSize().statusBarsPadding()) {
                 XcfNavRail(currentDestination, navController)
                 AppNavHost(
                     navController = navController,

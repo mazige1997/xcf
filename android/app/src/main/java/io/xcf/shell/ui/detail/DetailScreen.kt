@@ -19,11 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -41,7 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -75,11 +76,11 @@ fun DetailScreen(
     embedded: Boolean = false,
 ) {
     val viewModel: DetailViewModel = viewModel(factory = factory)
-    val detail by viewModel.detail.collectAsState()
-    val loading by viewModel.loading.collectAsState()
-    val copied by viewModel.copied.collectAsState()
+    val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val loading by viewModel.loading.collectAsStateWithLifecycle()
+    val copied by viewModel.copied.collectAsStateWithLifecycle()
     val favoriteFlow = remember(id) { viewModel.isFavorite(id) }
-    val favorite by favoriteFlow.collectAsState(initial = false)
+    val favorite by favoriteFlow.collectAsStateWithLifecycle(initialValue = false)
     val context = LocalContext.current
 
     LaunchedEffect(id) {
@@ -129,10 +130,16 @@ fun DetailScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(title.ifEmpty { "食谱详情" }) },
+                    title = {
+                        Text(
+                            text = title.ifEmpty { "食谱详情" },
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
                     },
                     actions = {
@@ -146,6 +153,7 @@ fun DetailScreen(
                     },
                 )
             },
+            contentWindowInsets = WindowInsets(0),
         ) { padding ->
             body(Modifier.padding(padding).fillMaxSize())
         }

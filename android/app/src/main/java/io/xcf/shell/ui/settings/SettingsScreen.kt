@@ -10,10 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -26,7 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +47,14 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val viewModel: SettingsViewModel = viewModel(factory = factory)
-    val themeMode by viewModel.themeMode.collectAsState()
-    val showJank by viewModel.showJank.collectAsState()
-    val jankFrames by JankMonitor.jankFrames.collectAsState()
-    val totalFrames by JankMonitor.totalFrames.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val showJank by viewModel.showJank.collectAsStateWithLifecycle()
+    val jankFrames by JankMonitor.jankFrames.collectAsStateWithLifecycle()
+    val totalFrames by JankMonitor.totalFrames.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
+
+    // 帧率统计仅在用户开启时跟踪，遵循官方 JankStats 示例的按需启用原则。
+    LaunchedEffect(showJank) { JankMonitor.setTracking(showJank) }
 
     Scaffold(
         topBar = {
@@ -58,12 +63,13 @@ fun SettingsScreen(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
                     }
                 },
             )
         },
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Column(
             modifier = Modifier

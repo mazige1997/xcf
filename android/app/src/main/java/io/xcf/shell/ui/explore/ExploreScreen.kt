@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,12 +59,12 @@ fun ExploreScreen(
     onOpenDetail: (String, String, String) -> Unit,
 ) {
     val viewModel: ExploreViewModel = viewModel(factory = factory)
-    val uiState by viewModel.uiState.collectAsState()
-    val rankings by viewModel.rankings.collectAsState()
-    val rankingRecipes by viewModel.rankingRecipes.collectAsState()
-    val categoryRecipes by viewModel.categoryRecipes.collectAsState()
-    val ingredientRecipes by viewModel.ingredientRecipes.collectAsState()
-    val themes by viewModel.themes.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val rankings by viewModel.rankings.collectAsStateWithLifecycle()
+    val rankingRecipes by viewModel.rankingRecipes.collectAsStateWithLifecycle()
+    val categoryRecipes by viewModel.categoryRecipes.collectAsStateWithLifecycle()
+    val ingredientRecipes by viewModel.ingredientRecipes.collectAsStateWithLifecycle()
+    val themes by viewModel.themes.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var selectedRanking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -81,6 +82,8 @@ fun ExploreScreen(
                 title = { Text("发现") },
             )
         },
+        // 外层 Scaffold 已消费 systemBars，内层不再重复，避免顶部双重留白。
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(

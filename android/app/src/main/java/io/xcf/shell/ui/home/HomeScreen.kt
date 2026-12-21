@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -40,7 +37,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,12 +66,12 @@ fun HomeScreen(
     onOpenDetail: (String, String, String) -> Unit,
 ) {
     val viewModel: HomeViewModel = viewModel(factory = factory)
-    val uiState by viewModel.uiState.collectAsState()
-    val query by viewModel.query.collectAsState()
-    val recipes by viewModel.recipes.collectAsState(initial = emptyList())
-    val searchResults by viewModel.searchResults.collectAsState(initial = emptyList())
-    val searching by viewModel.searching.collectAsState(initial = false)
-    val history by viewModel.recentSearches.collectAsState(initial = emptyList())
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val recipes by viewModel.recipes.collectAsStateWithLifecycle(initialValue = emptyList())
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle(initialValue = emptyList())
+    val searching by viewModel.searching.collectAsStateWithLifecycle(initialValue = false)
+    val history by viewModel.recentSearches.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,9 +163,8 @@ private fun Feed(
     // 首页不再显示顶部「下厨房 · 推荐」标题栏；搜索框直接作为首屏入口。
     // 底部导航由外层 Scaffold 提供，这里只处理状态栏内边距，避免双重留白。
     Column(
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .fillMaxSize(),
+        // 系统栏内边距由外层 Scaffold/NavRail 统一处理，避免手机模式双重留白。
+        modifier = modifier.fillMaxSize(),
     ) {
             OutlinedTextField(
                 value = query,

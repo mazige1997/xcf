@@ -26,6 +26,8 @@ object JankMonitor {
                 if (frameData.isJank) _jankFrames.value += 1
             },
         )
+        // 默认不跟踪，避免每帧回调带来的常驻开销；由设置页按需开启。
+        setTracking(false)
     }
 
     fun setScreen(name: String) {
