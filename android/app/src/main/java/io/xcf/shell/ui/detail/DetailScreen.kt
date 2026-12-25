@@ -2,9 +2,11 @@
 
 package io.xcf.shell.ui.detail
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,11 +68,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +87,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.compose.PlayerSurface
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.ui.compose.ContentFrame
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import io.xcf.shell.data.CookingStep
@@ -497,6 +506,7 @@ private fun DetailBody(
     if (activeRequest != null && activeRequest.url.isNotEmpty()) {
         FullscreenVideoDialog(
             request = activeRequest,
+            coverUrl = detail?.coverImage ?: fallbackCover,
             onDismiss = { endedAt ->
                 // 退出全屏时把进度交还给内联播放器，从同一位置继续播放。
                 videoController.resumeInline(endedAt)
@@ -638,7 +648,7 @@ private fun rememberExoPlayer(url: String, startPosition: Long = 0L): ExoPlayer 
     val context = LocalContext.current
     return remember(url) {
         ExoPlayer.Builder(context)
-            .setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+            .setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
             .build()
             .apply {
                 setMediaItem(MediaItem.fromUri(Uri.parse(url)))
@@ -751,8 +761,9 @@ private fun VideoPlayer(
             modifier = Modifier.fillMaxWidth().height(playerHeight),
         ) {
             Box {
-                PlayerSurface(
+                ContentFrame(
                     player = player,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth().height(playerHeight),
                 )
                 // 底部半透明控制条：播放/暂停 + 后退10秒 + 前进10秒。
@@ -783,13 +794,24 @@ private fun VideoPlayer(
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun FullscreenVideoDialog(
     request: FullscreenRequest,
+    coverUrl: String,
     onDismiss: (Long) -> Unit,
 ) {
     val player = rememberExoPlayer(request.url, request.startPosition)
+    val context = LocalContext.current
+    // 默认 ContentScale.Fit 完整保留竖屏画面（字幕/步骤文字不被裁切）；
+    // 用户可点右上角切换 ContentScale.Crop 铺满屏幕（官方推荐的交互式缩放切换）。
+    var isCrop by remember(request.url) { mutableStateOf(false) }
     // 只有当关闭回调真正触发时才把进度交还内联播放器；
     // DisposableEffect 仅负责释放资源，避免返回键 dismiss 与按钮 dismiss 各触发一次恢复。
     var dismissed by remember(request.url) { mutableStateOf(false) }
@@ -807,14 +829,53 @@ private fun FullscreenVideoDialog(
             dismissOnBackPress = true,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
         ),
     ) {
+        val view = LocalView.current
+        // 全屏沉浸：隐藏状态栏/导航栏，退出时恢复原来的可见性与滑出行为（官方 ImmersiveVideoPlayer 做法）。
+        DisposableEffect(view) {
+            val window = view.context.findActivity()?.window
+            if (window == null) {
+                onDispose {}
+            } else {
+                val controller = WindowCompat.getInsetsController(window, view)
+                val previousBehavior = controller.systemBarsBehavior
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                onDispose {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                    controller.systemBarsBehavior = previousBehavior
+                }
+            }
+        }
         DisposableEffect(request.url) {
             onDispose { player.release() }
         }
-        Box(modifier = Modifier.fillMaxSize()) {
-            PlayerSurface(
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            // 毛玻璃背景：复用封面缩略图 + GPU 模糊 + 暗色遮罩，不额外创建解码器、不占双份解码内存；
+            // API 31 以下 Compose blur 自动退化为暗化封面背景，同样干净协调。
+            if (coverUrl.isNotBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(stepThumbUrl(coverUrl, 360))
+                        .size(360)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().blur(radius = 28.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                )
+            }
+            // ContentFrame 内部用 resizeWithContentScale 按真实视频宽高比（含像素宽高比）测量 SurfaceView，
+            // 并居中放置，避免 SurfaceView 被强制拉成屏幕比例导致画面拉伸变形。
+            ContentFrame(
                 player = player,
+                contentScale = if (isCrop) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
             val isPlaying = rememberIsPlaying(player)
@@ -825,11 +886,15 @@ private fun FullscreenVideoDialog(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.35f))
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(vertical = 12.dp),
             )
             IconButton(
                 onClick = { closeWithPosition() },
-                modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(12.dp),
             ) {
                 Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
                     Icon(
@@ -839,6 +904,22 @@ private fun FullscreenVideoDialog(
                         modifier = Modifier.padding(8.dp),
                     )
                 }
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(12.dp)
+                    .clickable { isCrop = !isCrop },
+            ) {
+                Text(
+                    text = if (isCrop) "适应屏幕" else "铺满屏幕",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
             }
         }
     }
